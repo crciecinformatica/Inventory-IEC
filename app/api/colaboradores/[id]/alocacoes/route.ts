@@ -14,7 +14,7 @@ export async function GET(_: Request, { params }: Props) {
 
   const [maquinas, notebooks, aparelhos, ramais] = await Promise.all([
     prisma.alocacoes_maquinas.findMany({
-      where: { colaborador_id, ativo: true },
+      where: { colaborador_id, ativo: true, maquina_id: { not: null } },
       include: {
         maquina: {
           select: {
@@ -32,7 +32,7 @@ export async function GET(_: Request, { params }: Props) {
       orderBy: { data_inicio: 'desc' },
     }),
     prisma.alocacoes_notebooks.findMany({
-      where: { colaborador_id, ativo: true },
+      where: { colaborador_id, ativo: true, notebook_id: { not: null } },
       include: {
         notebook: {
           select: {
@@ -48,7 +48,7 @@ export async function GET(_: Request, { params }: Props) {
       orderBy: { data_inicio: 'desc' },
     }),
     prisma.alocacoes_aparelhos.findMany({
-      where: { colaborador_id, ativo: true },
+      where: { colaborador_id, ativo: true, aparelho_id: { not: null } },
       include: {
         aparelho: {
           select: {
@@ -67,7 +67,7 @@ export async function GET(_: Request, { params }: Props) {
       orderBy: { data_inicio: 'desc' },
     }),
     prisma.alocacoes_ramais.findMany({
-      where: { colaborador_id, ativo: true },
+      where: { colaborador_id, ativo: true, ramal_id: { not: null } },
       include: {
         ramal: {
           select: {

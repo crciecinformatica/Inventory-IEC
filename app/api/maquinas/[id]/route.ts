@@ -136,7 +136,15 @@ export async function DELETE(request: Request, { params }: Props) {
   const { usuario_id, usuario_nome } = await getAuditSession()
 
   const anterior = await prisma.maquinas.findUnique({ where: { id } })
-  await prisma.maquinas.delete({ where: { id } })
+  // Encerra as alocações ativas antes: a FK é ON DELETE SET NULL e, sem isso,
+  // a alocação ficaria ativa sem dispositivo (quebra a tela do colaborador).
+  await prisma.$transaction([
+    prisma.alocacoes_maquinas.updateMany({
+      where: { maquina_id: id, ativo: true },
+      data: { ativo: false, data_fim: new Date() },
+    }),
+    prisma.maquinas.delete({ where: { id } }),
+  ])
 
   const anteriorEnriquecido = await enrichAuditSnapshot(anterior as any)
 
