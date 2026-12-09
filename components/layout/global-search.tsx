@@ -40,14 +40,15 @@ const TIPO_CONFIG: Record<TipoResult, {
   impressora:  { icon: Printer,    color: 'text-amber-600 dark:text-amber-400',    bg: 'bg-amber-50 dark:bg-amber-950/50',   label: 'Impressora'  },
 }
 
+// A API devolve os resultados já ordenados por relevância (match exato
+// primeiro); os grupos seguem a ordem em que cada tipo aparece.
 function groupResults(results: SearchResult[]) {
-  const order: TipoResult[] = ['colaborador', 'maquina', 'notebook', 'aparelho', 'ramal', 'impressora']
-  const groups: Record<string, SearchResult[]> = {}
+  const groups = new Map<TipoResult, SearchResult[]>()
   for (const r of results) {
-    if (!groups[r.tipo]) groups[r.tipo] = []
-    groups[r.tipo].push(r)
+    if (!groups.has(r.tipo)) groups.set(r.tipo, [])
+    groups.get(r.tipo)!.push(r)
   }
-  return order.filter(t => groups[t]?.length > 0).map(t => ({ tipo: t, items: groups[t] }))
+  return Array.from(groups, ([tipo, items]) => ({ tipo, items }))
 }
 
 interface Props {
@@ -155,7 +156,7 @@ export function GlobalSearch({ className = '' }: Props) {
     if (!open || results.length === 0) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIndex(i => Math.min(i + 1, results.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIndex(i => Math.max(i - 1, 0)) }
-    else if (e.key === 'Enter' && activeIndex >= 0) { e.preventDefault(); navigateTo(results[activeIndex]) }
+    else if (e.key === 'Enter' && activeIndex >= 0) { e.preventDefault(); navigateTo(flatResults[activeIndex]) }
   }
 
   function navigateTo(result: SearchResult) {

@@ -2,8 +2,24 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { classificarTermo, ordenarPorRelevancia, pontuarCampos, type ValorCampo } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
+
+/** Resultados por tipo exibidos na busca global. */
+const POR_TIPO = 5
+/** Candidatos lidos do banco por tipo antes de ranquear (o `contains` traz `.10`, `.100`... junto do IP exato). */
+const CANDIDATOS = 300
+
+interface SearchResult {
+  id: string
+  tipo: 'colaborador' | 'maquina' | 'notebook' | 'aparelho' | 'ramal' | 'impressora'
+  label: string
+  sub: string
+  meta: string
+  href: string
+  score: number
+}
 
 export async function GET(request: Request) {
   try {
@@ -29,10 +45,10 @@ export async function GET(request: Request) {
           ],
         },
         select: {
-          id: true, nome: true, status: true,
+          id: true, nome: true, status: true, codigo: true,
           setor_rel: { select: { nome: true } },
         },
-        take: 5,
+        take: CANDIDATOS,
       }),
 
       // Máquinas
@@ -52,7 +68,7 @@ export async function GET(request: Request) {
           fabricante: true, modelo: true,
           setor_rel: { select: { nome: true } }, endereco_ip: true
         },
-        take: 5,
+        take: CANDIDATOS,
       }),
 
       // Notebooks
@@ -70,7 +86,7 @@ export async function GET(request: Request) {
           numero_patrimonio: true,
           setor_rel: { select: { nome: true } },
         },
-        take: 5,
+        take: CANDIDATOS,
       }),
 
       // Aparelhos
@@ -84,10 +100,10 @@ export async function GET(request: Request) {
           ],
         },
         select: {
-          id: true, modelo: true, endereco_ip: true,
+          id: true, modelo: true, endereco_ip: true, endereco_mac: true,
           setor_rel: { select: { nome: true } },
         },
-        take: 5,
+        take: CANDIDATOS,
       }),
 
       // Ramais — exatamente igual ao /api/ramais que funciona
@@ -102,7 +118,7 @@ export async function GET(request: Request) {
           id: true, numero_ramal: true,
           setor_rel: { select: { nome: true } },
         },
-        take: 5,
+        take: CANDIDATOS,
       }),
 
       // Impressoras
@@ -122,7 +138,7 @@ export async function GET(request: Request) {
           setor_rel: { select: { nome: true } },
           endereco_ip: true,
         },
-        take: 5,
+        take: CANDIDATOS,
       }),
     ])
 
@@ -146,8 +162,17 @@ export async function GET(request: Request) {
     const ramais        = ramaisRes.status        === 'fulfilled' ? ramaisRes.value        : []
     const impressoras   = impressorasRes.status   === 'fulfilled' ? impressorasRes.value   : []
 
-    const mapped = [
-      ...colaboradores.map((c: any) => ({
+    const termo = classificarTermo(q)
+
+    /** Ranqueia os candidatos de um tipo, guarda os POR_TIPO melhores e anota a pontuação. */
+    function top<T>(itens: T[], campos: (item: T) => ValorCampo[], mapear: (item: T) => Omit<SearchResult, 'score'>) {
+      return ordenarPorRelevancia(itens, q, campos)
+        .slice(0, POR_TIPO)
+        .map(item => ({ ...mapear(item), score: pontuarCampos(campos(item), termo) }))
+    }
+
+    const mapped: SearchResult[] = [
+      ...top(colaboradores, (c: any) => [c.codigo, c.nome, c.setor_rel?.nome], (c: any) => ({
         id: c.id,
         tipo: 'colaborador',
         label: c.nome,
@@ -155,7 +180,7 @@ export async function GET(request: Request) {
         meta: c.status ?? '',
         href: `/colaboradores?inspect=${c.id}`,
       })),
-      ...maquinas.map((m: any) => ({
+      ...top(maquinas, (m: any) => [m.endereco_ip, m.nome_host, m.identificador, m.modelo, m.fabricante, m.setor_rel?.nome], (m: any) => ({
         id: m.id,
         tipo: 'maquina',
         label: m.endereco_ip || m.nome_host || m.identificador || '—',
@@ -163,7 +188,7 @@ export async function GET(request: Request) {
         meta: m.setor_rel?.nome ?? '',
         href: `/maquinas?inspect=${m.id}`,
       })),
-      ...notebooks.map((n: any) => ({
+      ...top(notebooks, (n: any) => [n.numero_patrimonio, n.modelo, n.fabricante, n.setor_rel?.nome], (n: any) => ({
         id: n.id,
         tipo: 'notebook',
         label: n.numero_patrimonio || n.modelo || '—',
@@ -171,7 +196,7 @@ export async function GET(request: Request) {
         meta: n.setor_rel?.nome ?? '',
         href: `/notebooks?inspect=${n.id}`,
       })),
-      ...aparelhos.map((a: any) => ({
+      ...top(aparelhos, (a: any) => [a.endereco_ip, a.endereco_mac, a.modelo, a.setor_rel?.nome], (a: any) => ({
         id: a.id,
         tipo: 'aparelho',
         label: a.modelo || '—',
@@ -179,7 +204,7 @@ export async function GET(request: Request) {
         meta: a.setor_rel?.nome ?? '',
         href: `/aparelhos?inspect=${a.id}`,
       })),
-      ...ramais.map((r: any) => ({
+      ...top(ramais, (r: any) => [r.numero_ramal, r.setor_rel?.nome], (r: any) => ({
         id: r.id,
         tipo: 'ramal',
         label: r.numero_ramal != null ? `Ramal ${r.numero_ramal}` : '—',
@@ -187,7 +212,7 @@ export async function GET(request: Request) {
         meta: '',
         href: `/ramais?inspect=${r.id}`,
       })),
-      ...impressoras.map((i: any) => ({
+      ...top(impressoras, (i: any) => [i.endereco_ip, i.modelo, i.fabricante, i.localidade, i.setor_rel?.nome], (i: any) => ({
         id: i.id,
         tipo: 'impressora',
         label: i.modelo || '—',
@@ -196,6 +221,10 @@ export async function GET(request: Request) {
         href: `/impressoras?inspect=${i.id}`,
       })),
     ]
+
+    // Ordem global por relevância (estável): o dropdown agrupa por tipo na
+    // ordem em que cada tipo aparece, então o tipo com o match exato vem primeiro.
+    mapped.sort((x, y) => y.score - x.score)
 
     return NextResponse.json({ results: mapped })
   } catch (error) {

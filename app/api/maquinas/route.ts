@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
 import { withoutLegacyVirtualFields } from '@/lib/payload'
+import { paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -83,24 +84,32 @@ export async function GET(request: Request) {
       ? { setor_rel: { nome: dir } }
       : { [safeSort === 'enderecoIp' ? 'endereco_ip' : safeSort]: dir }
 
-    const [data, total] = await Promise.all([
-      prisma.maquinas.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy,
-        include: {
-          alocacoes: {
-            where: { ativo: true },
-            include: { colaborador: { select: { id: true, nome: true, setor_rel: { select: { nome: true } } } } },
-            orderBy: { data_inicio: 'asc' },
-          },
-          setor_rel: { select: { id: true, nome: true } },
-          localidade_rel: { select: { id: true, nome: true } },
-        },
-      }),
-      prisma.maquinas.count({ where }),
-    ])
+    const include = {
+      alocacoes: {
+        where: { ativo: true },
+        include: { colaborador: { select: { id: true, nome: true, setor_rel: { select: { nome: true } } } } },
+        orderBy: { data_inicio: 'asc' as const },
+      },
+      setor_rel: { select: { id: true, nome: true } },
+      localidade_rel: { select: { id: true, nome: true } },
+    }
+
+    const [data, total] = search
+      ? await paginarPorRelevancia({
+          termo: search,
+          page,
+          limit,
+          buscarCandidatos: take => prisma.maquinas.findMany({ where, orderBy, take, include }),
+          campos: m => [
+            m.endereco_ip, m.nome_host, m.identificador, m.fabricante,
+            m.setor_rel?.nome, m.localidade_rel?.nome,
+            ...m.alocacoes.map(a => a.colaborador?.nome),
+          ],
+        })
+      : await Promise.all([
+          prisma.maquinas.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+          prisma.maquinas.count({ where }),
+        ])
 
     const mapped = data.map((m: any) => ({
       ...m,

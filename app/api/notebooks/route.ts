@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
 import { withoutLegacyVirtualFields } from '@/lib/payload'
+import { paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -99,26 +100,34 @@ export async function GET(request: Request) {
     const where: any = AND.length > 0 ? { AND } : {}
     const orderBy = { [safeSort]: dir }
 
-    const [data, total] = await Promise.all([
-      prisma.notebooks.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy,
-        include: {
-          alocacoes: {
-            where: { ativo: true },
-            include: { colaborador: { select: { id: true, nome: true, setor_rel: {select: {nome: true } } } } },
-            orderBy: { data_inicio: 'asc' },
-          },
-          setor_rel: { select: { id: true, nome: true } },
-          localidade_rel: { select: { id: true, nome: true } },
-          emprestado_colaborador: { select: { nome: true } },
-          emprestado_setor:       { select: { nome: true } },
-        },
-      }),
-      prisma.notebooks.count({ where }),
-    ])
+    const include = {
+      alocacoes: {
+        where: { ativo: true },
+        include: { colaborador: { select: { id: true, nome: true, setor_rel: {select: {nome: true } } } } },
+        orderBy: { data_inicio: 'asc' as const },
+      },
+      setor_rel: { select: { id: true, nome: true } },
+      localidade_rel: { select: { id: true, nome: true } },
+      emprestado_colaborador: { select: { nome: true } },
+      emprestado_setor:       { select: { nome: true } },
+    }
+
+    const [data, total] = search
+      ? await paginarPorRelevancia({
+          termo: search,
+          page,
+          limit,
+          buscarCandidatos: take => prisma.notebooks.findMany({ where, orderBy, take, include }),
+          campos: item => [
+            item.numero_patrimonio, item.modelo, item.fabricante,
+            item.setor_rel?.nome, item.localidade_rel?.nome,
+            ...item.alocacoes.map(a => a.colaborador?.nome),
+          ],
+        })
+      : await Promise.all([
+          prisma.notebooks.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+          prisma.notebooks.count({ where }),
+        ])
 
     const mapped = data.map((n: any) => ({
       ...n,
