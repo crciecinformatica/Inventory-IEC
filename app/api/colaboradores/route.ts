@@ -6,6 +6,7 @@ import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
 import { withoutLegacyVirtualFields } from '@/lib/payload'
 import { status_colaborador, type Prisma } from '@prisma/client'
+import { paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -157,51 +158,52 @@ export async function GET(request: Request) {
         [safeSort]: dir,
       }
 
-    const [data, total] = await Promise.all([
-      prisma.colaboradores.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy,
-        include: {
-          setor_rel: {
-            select: {
-              id: true,
-              nome: true,
-            },
+    const include = {
+      setor_rel: {
+        select: {
+          id: true,
+          nome: true,
+        },
+      },
+      localidade_rel: {
+        select: {
+          id: true,
+          nome: true,
+        },
+      },
+      _count: {
+        select: {
+          alocacoes_maquinas: {
+            where: { ativo: true },
           },
-          localidade_rel: {
-            select: {
-              id: true,
-              nome: true,
-            },
+          alocacoes_notebooks: {
+            where: { ativo: true },
           },
-          _count: {
-            select: {
-              alocacoes_maquinas: {
-                where: { ativo: true },
-              },
-              alocacoes_notebooks: {
-                where: { ativo: true },
-              },
-              notebooks_emprestados: {
-                where: { emprestado: true },
-              },
-              alocacoes_aparelhos: {
-                where: { ativo: true },
-              },
-              alocacoes_ramais: {
-                where: { ativo: true },
-              },
-            },
+          notebooks_emprestados: {
+            where: { emprestado: true },
+          },
+          alocacoes_aparelhos: {
+            where: { ativo: true },
+          },
+          alocacoes_ramais: {
+            where: { ativo: true },
           },
         },
-      }),
+      },
+    } satisfies Prisma.colaboradoresInclude
 
-      prisma.colaboradores.count({
-        where,
-      }),
-    ])
+    const [data, total] = search
+      ? await paginarPorRelevancia({
+          termo: search,
+          page,
+          limit,
+          buscarCandidatos: take => prisma.colaboradores.findMany({ where, orderBy, take, include }),
+          campos: c => [c.codigo, c.nome, c.setor_rel?.nome, c.localidade_rel?.nome],
+        })
+      : await Promise.all([
+          prisma.colaboradores.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+          prisma.colaboradores.count({ where }),
+        ])
 
     const mapped = data.map(c => ({
       ...c,

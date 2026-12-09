@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import type { Prisma } from '@prisma/client'
+import { ordenarPorRelevancia, paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -33,31 +34,36 @@ export async function GET(request: Request) {
           ativo: true,
         },
       })
-      return NextResponse.json(data)
+      return NextResponse.json(search ? ordenarPorRelevancia(data, search, setor => [setor.nome]) : data)
     }
 
-    const [data, total] = await Promise.all([
-      prisma.setores.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy: { nome: 'asc' },
-        include: {
-          _count: {
-            select: {
-              colaboradores: true,
-              maquinas: true,
-              notebooks: true,
-              aparelhos: true,
-              impressoras: true,
-              ramais: true,
-              racks: true,
-            },
-          },
+    const include = {
+      _count: {
+        select: {
+          colaboradores: true,
+          maquinas: true,
+          notebooks: true,
+          aparelhos: true,
+          impressoras: true,
+          ramais: true,
+          racks: true,
         },
-      }),
-      prisma.setores.count({ where }),
-    ])
+      },
+    }
+    const orderBy = { nome: 'asc' as const }
+
+    const [data, total] = search
+      ? await paginarPorRelevancia({
+          termo: search,
+          page,
+          limit,
+          buscarCandidatos: take => prisma.setores.findMany({ where, orderBy, take, include }),
+          campos: setor => [setor.nome],
+        })
+      : await Promise.all([
+          prisma.setores.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+          prisma.setores.count({ where }),
+        ])
 
     return NextResponse.json({
       data,

@@ -4,6 +4,7 @@ import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
+import { paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -54,19 +55,27 @@ export async function GET(request: Request) {
 
     const where: any = AND.length > 0 ? { AND } : {}
 
-    const [data, total] = await Promise.all([
-      prisma.racks.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy: { [safeSort]: dir },
-        include: {
-          setor_rel: { select: { id: true, nome: true } },
-          localidade_rel: { select: { id: true, nome: true } },
-        },
-      }),
-      prisma.racks.count({ where }),
-    ])
+    const include = {
+      setor_rel: { select: { id: true, nome: true } },
+      localidade_rel: { select: { id: true, nome: true } },
+    }
+    const orderBy = { [safeSort]: dir }
+
+    const [data, total] = search
+      ? await paginarPorRelevancia({
+          termo: search,
+          page,
+          limit,
+          buscarCandidatos: take => prisma.racks.findMany({ where, orderBy, take, include }),
+          campos: item => [
+            item.numero_patrimonio, item.nome_switch, item.marca_switch, item.localizacao,
+            item.setor_rel?.nome, item.localidade_rel?.nome,
+          ],
+        })
+      : await Promise.all([
+          prisma.racks.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+          prisma.racks.count({ where }),
+        ])
 
     const mapped = data.map((r: any) => ({
       ...r,

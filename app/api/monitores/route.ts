@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { delegate } from '@/lib/checklists-validacao'
 import { getAuditSession, registrarAuditoria } from '@/lib/audit'
+import { paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -58,40 +59,52 @@ export async function GET(request: Request) {
   if (alocacao === 'alocado') where.AND.push({ alocacoes: { some: { ativo: true } } })
   if (alocacao === 'livre') where.AND.push({ NOT: { alocacoes: { some: { ativo: true } } } })
   if (where.AND.length === 0) delete where.AND
-  const [data, total] = await Promise.all([
-    delegate('monitores').findMany({
-      where,
-      skip: (page - 1) * limit,
-      take: limit,
-      orderBy: { [orderField]: dir },
+  const include = {
+    alocacoes: {
+      where: { ativo: true },
       include: {
-        alocacoes: {
-          where: { ativo: true },
+        maquina: {
           include: {
-            maquina: {
+            setor_rel: true,
+            localidade_rel: true,
+            alocacoes: {
+              where: { ativo: true },
               include: {
-                setor_rel: true,
-                localidade_rel: true,
-                alocacoes: {
-                  where: { ativo: true },
+                colaborador: {
                   include: {
-                    colaborador: {
-                      include: {
-                        setor_rel: true,
-                        localidade_rel: true,
-                      },
-                    },
+                    setor_rel: true,
+                    localidade_rel: true,
                   },
                 },
               },
             },
-            setor: true,
           },
         },
+        setor: true,
       },
-    }),
-    delegate('monitores').count({ where }),
-  ])
+    },
+  }
+  const orderBy = { [orderField]: dir }
+
+  const [data, total]: [any[], number] = search
+    ? await paginarPorRelevancia<any>({
+        termo: search,
+        page,
+        limit,
+        buscarCandidatos: take => delegate('monitores').findMany({ where, orderBy, take, include }),
+        campos: monitor => {
+          const maquina = monitor.alocacoes?.[0]?.maquina
+          return [
+            monitor.patrimonio, monitor.codigo_interno, monitor.serial,
+            maquina?.endereco_ip, maquina?.nome_host, maquina?.patrimonio_cpu,
+            monitor.marca, monitor.modelo,
+          ]
+        },
+      })
+    : await Promise.all([
+        delegate('monitores').findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+        delegate('monitores').count({ where }),
+      ])
   const normalized = data.map((monitor: any) => {
     const active = monitor.alocacoes?.[0] ?? null
     const setor = active?.setor ?? active?.maquina?.setor_rel ?? null

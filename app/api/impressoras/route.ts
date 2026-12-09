@@ -5,6 +5,7 @@ import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
+import { paginarPorRelevancia } from '@/lib/busca-relevancia'
 
 export const runtime = 'nodejs'
 
@@ -71,19 +72,26 @@ export async function GET(request: Request) {
     const where: Prisma.impressorasWhereInput = AND.length > 0 ? { AND } : {}
     const orderBy = { [safeSort]: dir }
 
-    const [data, total] = await Promise.all([
-      prisma.impressoras.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy,
-        include: {
-          setor_rel: { select: { id: true, nome: true } },
-          localidade_rel: { select: { id: true, nome: true } },
-        },
-      }),
-      prisma.impressoras.count({ where }),
-    ])
+    const include = {
+      setor_rel: { select: { id: true, nome: true } },
+      localidade_rel: { select: { id: true, nome: true } },
+    }
+
+    const [data, total] = search
+      ? await paginarPorRelevancia({
+          termo: search,
+          page,
+          limit,
+          buscarCandidatos: take => prisma.impressoras.findMany({ where, orderBy, take, include }),
+          campos: item => [
+            item.endereco_ip, item.numero_serie, item.identificador_selb, item.modelo,
+            item.fabricante, item.localidade, item.setor_rel?.nome, item.localidade_rel?.nome,
+          ],
+        })
+      : await Promise.all([
+          prisma.impressoras.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy, include }),
+          prisma.impressoras.count({ where }),
+        ])
 
     const mapped = data.map((i) => ({
       ...i,
