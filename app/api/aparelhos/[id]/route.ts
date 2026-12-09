@@ -228,9 +228,15 @@ export async function DELETE(
     )
   }
 
-  await prisma.aparelhos.delete({
-    where: { id },
-  })
+  // Encerra as alocações ativas antes: a FK é ON DELETE SET NULL e, sem isso,
+  // a alocação ficaria ativa sem dispositivo (quebra a tela do colaborador).
+  await prisma.$transaction([
+    prisma.alocacoes_aparelhos.updateMany({
+      where: { aparelho_id: id, ativo: true },
+      data: { ativo: false, data_fim: new Date() },
+    }),
+    prisma.aparelhos.delete({ where: { id } }),
+  ])
 
   const anteriorEnriquecido = await enrichAuditSnapshot(
     anterior as any

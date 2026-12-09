@@ -347,7 +347,16 @@ export function ColaboradorAlocacoes({
     fetch(`/api/colaboradores/${colaboradorId}/alocacoes`)
       .then(r => r.json())
       .then(json => {
-        if (!cancelled) setData(json)
+        if (cancelled) return
+        // Alocações cujo dispositivo foi excluído chegam com item null: descarta.
+        const semOrfas = (lista: AlocacaoItem[] | undefined) =>
+          (lista ?? []).filter(aloc => aloc?.item != null)
+        setData({
+          maquinas:  semOrfas(json?.maquinas),
+          notebooks: semOrfas(json?.notebooks),
+          aparelhos: semOrfas(json?.aparelhos),
+          ramais:    semOrfas(json?.ramais),
+        })
       })
       .catch(err => console.error('[ColaboradorAlocacoes]', err))
       .finally(() => { if (!cancelled) setLoading(false) })
