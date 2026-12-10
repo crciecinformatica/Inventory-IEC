@@ -9,6 +9,14 @@ export interface AuditLog {
   usuario_id: string | null
   usuario_nome: string | null
   usuario_nome_original?: string | null
+  /** Quem aprovou (alterações vindas de pedido); usuario_* é quem solicitou. */
+  aprovado_por_id?: string | null
+  aprovado_por_nome?: string | null
+  /** Preenchidos pela API: nome do registro auditado e id -> nome dos vínculos. */
+  registro_rotulo?: string | null
+  referencias?: Record<string, string>
+  /** Restaurações antigas sem dados: estado atual do registro restaurado. */
+  registro_atual?: Record<string, unknown> | null
   created_at: string | null
 }
 
@@ -51,15 +59,15 @@ export const TABELAS_OPCOES = [
   { value: 'usuarios',            label: 'Usuários' },
   { value: 'solicitacoes_usuarios', label: 'Solicitações de Usuário' },
   { value: 'solicitacoes_inventario', label: 'Solicitações de Inventário' },
-  { value: 'forum',               label: 'Fórum — Todos' },
-  { value: 'forum_topicos',       label: 'Fórum — Tópicos' },
-  { value: 'forum_comentarios',   label: 'Fórum — Comentários' },
-  { value: 'forum_reacoes',       label: 'Fórum — Reações' },
-  { value: 'forum_arquivos',      label: 'Fórum — Arquivos' },
-  { value: 'forum_pastas',        label: 'Fórum — Pastas' },
-  { value: 'alocacoes_maquinas',  label: 'Alocações — Máquinas' },
-  { value: 'alocacoes_notebooks', label: 'Alocações — Notebooks' },
-  { value: 'alocacoes_aparelhos', label: 'Alocações — Aparelhos' },
-  { value: 'alocacoes_ramais',    label: 'Alocações — Ramais' },
-  { value: 'alocacoes_monitores', label: 'Alocações — Monitores' },
+  { value: 'forum',               label: 'Fórum - Todos' },
+  { value: 'forum_topicos',       label: 'Fórum - Tópicos' },
+  { value: 'forum_comentarios',   label: 'Fórum - Comentários' },
+  { value: 'forum_reacoes',       label: 'Fórum - Reações' },
+  { value: 'forum_arquivos',      label: 'Fórum - Arquivos' },
+  { value: 'forum_pastas',        label: 'Fórum - Pastas' },
+  { value: 'alocacoes_maquinas',  label: 'Alocações - Máquinas' },
+  { value: 'alocacoes_notebooks', label: 'Alocações - Notebooks' },
+  { value: 'alocacoes_aparelhos', label: 'Alocações - Aparelhos' },
+  { value: 'alocacoes_ramais',    label: 'Alocações - Ramais' },
+  { value: 'alocacoes_monitores', label: 'Alocações - Monitores' },
 ]

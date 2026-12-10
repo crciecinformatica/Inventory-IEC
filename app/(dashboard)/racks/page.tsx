@@ -137,14 +137,14 @@ export default function RacksPage() {
       {
         accessorKey: "setor_nome",
         header: "Setor",
-        enableSorting: false,
+        enableSorting: true,
         cell: ({ row }) => row.original.setor_nome ?? "—",
       },
 
       {
         accessorKey: "localidade_nome",
         header: "Localidade",
-        enableSorting: false,
+        enableSorting: true,
         cell: ({ row }) =>
           row.original.localidade_nome ??
           row.original.localizacao ??
@@ -417,34 +417,6 @@ export default function RacksPage() {
         placeholder="Filtrar por localidade..."
       />
 
-      <select
-        value={`${sort}:${dir}`}
-        onChange={(e) => {
-          const [s, d] =
-            e.target.value.split(":");
-
-          setSort(s);
-          setDir(d as "asc" | "desc");
-          setPage(1);
-        }}
-        className={inputCls}
-      >
-        <option value="nome_switch:asc">
-          Nome A→Z
-        </option>
-
-        <option value="nome_switch:desc">
-          Nome Z→A
-        </option>
-
-        <option value="created_at:desc">
-          Mais recentes
-        </option>
-
-        <option value="created_at:asc">
-          Mais antigos
-        </option>
-      </select>
     </>
   );
 

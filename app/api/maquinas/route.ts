@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ordenarInventario } from '@/lib/ordenacao'
 import { activeAllocationNames, idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
@@ -35,12 +36,6 @@ export async function GET(request: Request) {
     const alocacao  = searchParams.get('alocacao')   || ''
     const sort      = searchParams.get('sort')       || 'endereco_ip'
     const dir: Prisma.SortOrder = searchParams.get('dir') === 'desc' ? 'desc' : 'asc'
-
-    const validSortFields: Record<string, boolean> = {
-      nome_host: true, identificador: true, fabricante: true,
-      modelo: true, created_at: true, endereco_ip: true, enderecoIp: true, setor_id: true,
-    }
-    const safeSort = validSortFields[sort] ? sort : 'endereco_ip'
 
     const AND: any[] = []
 
@@ -80,9 +75,7 @@ export async function GET(request: Request) {
 
     const where: any = AND.length > 0 ? { AND } : {}
 
-    const orderBy = safeSort === 'setor_id'
-      ? { setor_rel: { nome: dir } }
-      : { [safeSort === 'enderecoIp' ? 'endereco_ip' : safeSort]: dir }
+    const orderBy = ordenarInventario(sort, dir, ['nome_host', 'identificador', 'fabricante', 'modelo', 'created_at', 'endereco_ip', 'categoria'], 'endereco_ip', { aliases: { enderecoIp: 'endereco_ip' } })
 
     const include = {
       alocacoes: {

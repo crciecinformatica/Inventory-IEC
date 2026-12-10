@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { enriquecerAuditoria } from '@/lib/audit-rotulos'
 
 export const runtime = 'nodejs'
 type Props = { params: Promise<{ "registro-id": string }> }
@@ -102,7 +103,7 @@ export async function GET(request: Request, { params }: Props) {
     take: 100,
   })
 
-  if (tabela !== 'colaboradores') return NextResponse.json(logsBase)
+  if (tabela !== 'colaboradores') return NextResponse.json(await enriquecerAuditoria(logsBase))
 
   const ativoIds = await ativoIdsDoColaborador(registro_id)
   const logsPorAtivo = ativoIds.length > 0
@@ -123,5 +124,5 @@ export async function GET(request: Request, { params }: Props) {
     .sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
     .slice(0, 100)
 
-  return NextResponse.json(logs)
+  return NextResponse.json(await enriquecerAuditoria(logs))
 }

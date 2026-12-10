@@ -761,23 +761,6 @@ export default function MonitoresPage() {
         <option value="ativo">Ativos</option>
         <option value="inativo">Inativos</option>
       </select>
-      <select
-        value={`${sort}:${dir}`}
-        onChange={event => {
-          const [nextSort, nextDir] = event.target.value.split(':')
-          setSort(nextSort)
-          setDir(nextDir as 'asc' | 'desc')
-          setPage(1)
-        }}
-        className={inputCls}
-      >
-        <option value="criado_em:desc">Mais recentes</option>
-        <option value="criado_em:asc">Mais antigos</option>
-        <option value="patrimonio:asc">Patrimônio A→Z</option>
-        <option value="patrimonio:desc">Patrimônio Z→A</option>
-        <option value="marca:asc">Marca A→Z</option>
-        <option value="modelo:asc">Tamanho A→Z</option>
-      </select>
     </>
   )
 

@@ -27,6 +27,12 @@ const ROTULO: Record<TabelaComExclusao, (r: Linha) => string> = {
   },
 }
 
+function semSnapshot(linha: Linha): Record<string, unknown> {
+  const { excluido_snapshot, ...resto } = linha
+  const justificativa = (excluido_snapshot as { justificativa?: string | null } | null)?.justificativa ?? null
+  return JSON.parse(JSON.stringify({ ...resto, ...(justificativa ? { justificativa_exclusao: justificativa } : {}) }))
+}
+
 function cliente(tabela: TabelaComExclusao) {
   return prismaComExcluidos[tabela] as unknown as {
     findMany(args: unknown): Promise<Linha[]>
@@ -82,10 +88,14 @@ export async function POST(request: Request) {
   ].filter(Boolean).join(', ')
   const naoRefeito = resultado.ignorados.length > 0 ? `; não refeito: ${resultado.ignorados.join('; ')}` : ''
 
+  const restaurado = await cliente(tabela).findUnique({ where: { id: body.id } })
   const { usuario_id, usuario_nome } = await getAuditSession()
   await registrarAuditoria({
     tabela, registro_id: body.id, acao: 'RESTAURAR',
     descricao: `${TABELA_LABELS[tabela] ?? tabela}: "${ROTULO[tabela](anterior)}" restaurado da lixeira${refeito ? ` (${refeito})` : ''}${naoRefeito}`,
+    // Antes: como estava na lixeira (com quem excluiu e a justificativa). Depois: o registro de volta.
+    dados_anteriores: semSnapshot(anterior),
+    dados_novos: restaurado ? semSnapshot(restaurado) : null,
     usuario_id, usuario_nome,
   })
 

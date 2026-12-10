@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     tabela: 'alocacoes_ramais',
     registro_id: ramal_id,
     acao: 'ALOCAR',
-    descricao: `Alocado para ${colaborador?.nome ?? colaborador_id}${colaboradorSetor ? ` (${colaboradorSetor})` : ''}${whatsapp ? ' — WhatsApp: Sim' : ''}`,
+    descricao: `Alocado para ${colaborador?.nome ?? colaborador_id}${colaboradorSetor ? ` (${colaboradorSetor})` : ''}${whatsapp ? ', WhatsApp: Sim' : ''}`,
     dados_novos: { colaborador_id, colaborador_nome: colaborador?.nome, whatsapp, canal_adicional },
     usuario_id,
     usuario_nome,

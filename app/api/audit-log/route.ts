@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { enriquecerAuditoria } from '@/lib/audit-rotulos'
 
 export const runtime = 'nodejs'
 
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   else if (tabela) where.tabela = tabela
   if (edicoes) where.acao = { in: ['UPDATE', 'EDITAR_ALOCACAO'] }
   else if (acao) where.acao = acao
-  if (usuario_id) where.usuario_id = usuario_id
+  if (usuario_id) where.OR = [{ usuario_id }, { aprovado_por_id: usuario_id }]
   if (usuario && !usuario_id) {
     const matchingUsers = await prisma.usuarios.findMany({
       where: {
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
     })
     where.OR = [
       { usuario_nome: { contains: usuario, mode: 'insensitive' } },
+      { aprovado_por_nome: { contains: usuario, mode: 'insensitive' } },
       ...(matchingUsers.length > 0 ? [{ usuario_id: { in: matchingUsers.map(user => user.id) } }] : []),
     ]
   }
@@ -69,5 +71,5 @@ export async function GET(request: Request) {
     usuario_nome: item.usuario_id ? (nomesAtuais.get(item.usuario_id) ?? item.usuario_nome) : item.usuario_nome,
   }))
 
-  return NextResponse.json({ data: normalizedData, total, page, totalPages: Math.ceil(total / limit) })
+  return NextResponse.json({ data: await enriquecerAuditoria(normalizedData), total, page, totalPages: Math.ceil(total / limit) })
 }

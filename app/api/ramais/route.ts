@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ordenarInventario } from '@/lib/ordenacao'
 import { activeAllocationNames, idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
@@ -34,12 +35,6 @@ export async function GET(request: Request) {
     const localidadeIds   = parseSetorIds(localidadeId)
     const sort            = searchParams.get('sort')       || 'numero_ramal'
     const dir: Prisma.SortOrder = searchParams.get('dir') === 'desc' ? 'desc' : 'asc'
-
-    const validSortFields: Record<string, boolean> = {
-      numero_ramal: true, setor_id: true,
-      prefixo_telefonico: true, disponibilidade: true, created_at: true,
-    }
-    const safeSort = validSortFields[sort] ? sort : 'numero_ramal'
 
     const AND: any[] = []
 
@@ -94,9 +89,7 @@ export async function GET(request: Request) {
     const where: any = AND.length > 0 ? { AND } : {}
 
     // Ordenação — setor via relação precisa de sintaxe diferente
-    const orderBy = safeSort === 'setor_id'
-      ? { setor_rel: { nome: dir } }
-      : { [safeSort]: dir }
+    const orderBy = ordenarInventario(sort, dir, ['numero_ramal', 'prefixo_telefonico', 'disponibilidade', 'created_at'], 'numero_ramal')
 
     const include = {
       alocacoes: {

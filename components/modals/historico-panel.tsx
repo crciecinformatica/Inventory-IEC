@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { History, ChevronDown, ChevronUp, Loader2, User, Edit, Plus, Trash2, Link, Unlink } from 'lucide-react'
+import { History, ChevronDown, ChevronUp, Loader2, User, Edit, Plus, Trash2, Link, Unlink, RotateCcw, CheckCircle2, XCircle } from 'lucide-react'
 
 interface AuditEntry {
   id: string
   acao: string
   descricao: string | null
   usuario_nome: string | null
+  aprovado_por_nome?: string | null
   created_at: string | null
   dados_anteriores: unknown
   dados_novos: unknown
@@ -20,6 +21,9 @@ const ACAO_CONFIG: Record<string, { label: string; color: string; icon: React.El
   ALOCAR:          { label: 'Alocação',            color: 'bg-violet-500', icon: Link     },
   DESALOCAR:       { label: 'Desalocação',         color: 'bg-orange-500', icon: Unlink   },
   EDITAR_ALOCACAO: { label: 'Edição de Alocação',  color: 'bg-amber-500',  icon: Edit     },
+  RESTAURAR:       { label: 'Restauração',         color: 'bg-cyan-500',   icon: RotateCcw },
+  APROVAR:         { label: 'Aprovação',           color: 'bg-emerald-500', icon: CheckCircle2 },
+  RECUSAR:         { label: 'Recusa',              color: 'bg-rose-500',   icon: XCircle  },
 }
 
 interface Props {
@@ -133,7 +137,9 @@ export function HistoricoPanel({ registroId, tabela }: Props) {
                       <div className="flex items-center gap-1 mt-1">
                         <User className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
                         <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                          {log.usuario_nome}
+                          {log.aprovado_por_nome
+                            ? `Solicitado por ${log.usuario_nome} · Aprovado por ${log.aprovado_por_nome}`
+                            : log.usuario_nome}
                         </span>
                       </div>
                     )}

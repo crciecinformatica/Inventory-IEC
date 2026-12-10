@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X, User, Clock, Database, Tag, FileText, ArrowRight, ArrowLeftRight, ExternalLink, UserCheck, UserMinus, MonitorCog } from 'lucide-react'
 import type { AuditLog } from '@/lib/audit-constants'
@@ -19,7 +19,8 @@ function formatDateTime(dt: string | null) {
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
 }
 
-const CAMPOS_IGNORADOS = new Set(['created_at', 'updated_at'])
+// excluido_*: controle interno da lixeira (a exclusão tem seu próprio registro).
+const CAMPOS_IGNORADOS = new Set(['created_at', 'updated_at', 'excluido_em', 'excluido_por', 'excluido_snapshot'])
 const CAMPOS_SECUNDARIOS = new Set([
   'id',
   'usuario_id',
@@ -62,6 +63,19 @@ const FIELD_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
   canal_adicional: 'Canal adicional',
   descricao_alocacao: 'Descrição da alocação',
+  justificativa_exclusao: 'Justificativa da exclusão',
+  setor_id: 'Setor',
+  localidade_id: 'Localidade',
+  colaborador_id: 'Colaborador',
+  emprestado_colaborador_id: 'Emprestado para',
+  maquina_id: 'Máquina',
+  notebook_id: 'Notebook',
+  aparelho_id: 'Aparelho',
+  ramal_id: 'Ramal',
+  monitor_id: 'Monitor',
+  rack_id: 'Rack',
+  codigo: 'Código',
+  codigo_pessoa: 'Código de pessoa',
 }
 
 const AUDIT_TARGET_ROUTES: Record<string, string> = {
@@ -98,6 +112,10 @@ type LinkTarget = {
   href: string
   label: string
 }
+
+const UUID_EXATO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// id interno -> nome legível (colaborador "Nome · código", setor, máquina...), vindo da API.
+const ReferenciasContext = createContext<Record<string, string>>({})
 
 function asRecord(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
@@ -160,7 +178,12 @@ function AuditValue({ value }: { value: unknown }) {
   }
 
   if (typeof value === 'number') {
-    return <span>{value.toLocaleString('pt-BR')}</span>
+    // Códigos (pessoa, patrimônio, ramal) não levam separador de milhar.
+    return <span>{String(value)}</span>
+  }
+
+  if (typeof value === 'string' && UUID_EXATO.test(value)) {
+    return <ReferenciaValue id={value} />
   }
 
   if (typeof value === 'string') {
@@ -210,6 +233,13 @@ function AuditValue({ value }: { value: unknown }) {
       ))}
     </div>
   )
+}
+
+function ReferenciaValue({ id }: { id: string }) {
+  const referencias = useContext(ReferenciasContext)
+  const rotulo = referencias[id.toLowerCase()]
+  if (!rotulo) return <span className="break-all font-mono text-xs">{id}</span>
+  return <span title={id}>{rotulo}</span>
 }
 
 function getAuditTargetHref(log: AuditLog) {
@@ -406,7 +436,7 @@ function AssetSummaryCard({ target, tone }: { target: AssetTarget; tone: 'create
               {title}
             </p>
             <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
-              {target.assetId}
+              <ReferenciaValue id={target.assetId} />
             </p>
           </div>
         </div>
@@ -723,6 +753,7 @@ export function AuditLogModal({ log, onClose }: Props) {
       : getAuditTargetHref(log)
 
   return (
+    <ReferenciasContext.Provider value={log.referencias ?? {}}>
     <AnimatedDialogFrame onClose={onClose} className={dialogWidthClass}>
       <div className={cn(
         'flex max-h-[90vh] min-h-0 min-w-0 flex-col overflow-hidden rounded-lg bg-white shadow-2xl dark:bg-slate-900',
@@ -770,10 +801,23 @@ export function AuditLogModal({ log, onClose }: Props) {
           </div>
           <div className="flex items-center gap-2.5 px-5 py-3">
             <User className="w-4 h-4 text-slate-400 shrink-0" />
-            <div>
-              <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Responsável</p>
-              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">{log.usuario_nome || '—'}</p>
-            </div>
+            {log.aprovado_por_nome ? (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Solicitado por</p>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">{log.usuario_nome || 'Não informado'}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Aprovado por</p>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">{log.aprovado_por_nome}</p>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Responsável</p>
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">{log.usuario_nome || 'Não informado'}</p>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2.5 px-5 py-3 border-t border-r border-slate-100 dark:border-slate-800">
             <Database className="w-4 h-4 text-slate-400 shrink-0" />
@@ -785,10 +829,16 @@ export function AuditLogModal({ log, onClose }: Props) {
           <div className="flex items-center gap-2.5 px-5 py-3 border-t border-slate-100 dark:border-slate-800">
             <Tag className="w-4 h-4 text-slate-400 shrink-0" />
             <div>
-              <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">ID do Registro</p>
-              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 font-mono truncate max-w-[160px]" title={log.registro_id}>
-                {log.registro_id}
-              </p>
+              <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold">Registro</p>
+              {log.registro_rotulo ? (
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 truncate max-w-[260px]" title={log.registro_id}>
+                  {log.registro_rotulo}
+                </p>
+              ) : (
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 font-mono truncate max-w-[160px]" title={log.registro_id}>
+                  {log.registro_id}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -838,6 +888,19 @@ export function AuditLogModal({ log, onClose }: Props) {
             </div>
           )}
 
+          {/* RESTAURAR: estado do registro depois de voltar da lixeira */}
+          {log.acao === 'RESTAURAR' && (temNovo || log.registro_atual) && (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <FileText className="w-4 h-4 text-slate-400" />
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                  {temNovo ? 'Dados restaurados' : 'Dados do registro restaurado (estado atual)'}
+                </h3>
+              </div>
+              <JsonView data={temNovo ? log.dados_novos : log.registro_atual} highlight="created" />
+            </div>
+          )}
+
           {/* ALOCAR / DESALOCAR */}
           {(log.acao === 'ALOCAR' || log.acao === 'DESALOCAR') && (
             <div>
@@ -852,7 +915,7 @@ export function AuditLogModal({ log, onClose }: Props) {
           )}
 
           {/* Fallback — dados individuais para ações não mapeadas */}
-          {!isComparable && log.acao !== 'CREATE' && log.acao !== 'DELETE' && log.acao !== 'ALOCAR' && log.acao !== 'DESALOCAR' && (temNovo || temAnterior) && (
+          {!isComparable && log.acao !== 'CREATE' && log.acao !== 'DELETE' && log.acao !== 'ALOCAR' && log.acao !== 'DESALOCAR' && log.acao !== 'RESTAURAR' && (temNovo || temAnterior) && (
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <FileText className="w-4 h-4 text-slate-400" />
@@ -870,7 +933,7 @@ export function AuditLogModal({ log, onClose }: Props) {
           )}
 
           {/* Fallback — sem dados estruturados */}
-          {!temAnterior && !temNovo && (
+          {!temAnterior && !temNovo && !log.registro_atual && (
             <div className="flex flex-col items-center justify-center py-10 text-slate-400">
               <FileText className="w-8 h-8 mb-2 opacity-40" />
               <p className="text-xs">Sem dados detalhados disponíveis.</p>
@@ -890,5 +953,6 @@ export function AuditLogModal({ log, onClose }: Props) {
         </div>
       </div>
     </AnimatedDialogFrame>
+    </ReferenciasContext.Provider>
   )
 }

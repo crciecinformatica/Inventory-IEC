@@ -179,11 +179,12 @@ export default function RamaisPage() {
     {
       accessorKey: 'setor_nome',
       header: 'Setor',
-      enableSorting: false,
+      enableSorting: true,
       cell: ({ row }) => row.original.setor_nome ?? '—',
     },
     {
       accessorKey: 'localidade_nome',
+      enableSorting: true,
       header: 'Localidade',
       cell: ({ row }) => row.original.localidade_nome ?? '—',
     },
@@ -443,22 +444,6 @@ export default function RamaisPage() {
      <option value="true">Com WhatsApp</option>
     </select>
 
-    <select
-     value={`${sort}:${dir}`}
-     onChange={(e) => {
-      const [s, d] = e.target.value.split(":");
-      setSort(s);
-      setDir(d as "asc" | "desc");
-      setPage(1);
-     }}
-     className={inputCls}
-    >
-     <option value="numero_ramal:asc">Ramal ↑</option>
-     <option value="numero_ramal:desc">Ramal ↓</option>
-     <option value="created_at:desc">Mais recentes</option>
-     <option value="created_at:asc">Mais antigos</option>
-     <option value="setor_id:asc">Setor A→Z</option>
-    </select>
    </>
   );
 

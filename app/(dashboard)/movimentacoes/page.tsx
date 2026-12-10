@@ -98,6 +98,7 @@ export default function MovimentacoesPage() {
       { key: 'modulo', header: 'Módulo', value: item => TABELAS_OPCOES.find(t => t.value === item.tabela)?.label || item.tabela },
       { key: 'descricao', header: 'Descrição', value: item => item.descricao },
       { key: 'responsavel', header: 'Responsável', value: item => item.usuario_nome },
+      { key: 'aprovado_por', header: 'Aprovado por', value: item => item.aprovado_por_nome ?? null },
     ],
   }
   const tableTotal = filteredOverviewData?.length ?? total
@@ -323,9 +324,16 @@ export default function MovimentacoesPage() {
       accessorKey: 'usuario_nome',
       header: 'Responsável',
       cell: ({ row }) => (
-        <span className="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
-          {row.original.usuario_nome || '—'}
-        </span>
+        row.original.aprovado_por_nome ? (
+          <span className="flex flex-col text-xs leading-snug text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            <span>Solicitado por <span className="font-medium text-slate-700 dark:text-slate-300">{row.original.usuario_nome || 'Não informado'}</span></span>
+            <span>Aprovado por <span className="font-medium text-slate-700 dark:text-slate-300">{row.original.aprovado_por_nome}</span></span>
+          </span>
+        ) : (
+          <span className="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+            {row.original.usuario_nome || '—'}
+          </span>
+        )
       ),
     },
   ], [])

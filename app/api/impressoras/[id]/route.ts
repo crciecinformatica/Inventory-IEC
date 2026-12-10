@@ -177,7 +177,7 @@ export async function DELETE(request: Request, { params }: Props) {
     tabela: 'impressoras',
     registro_id: id,
     acao: 'DELETE',
-    descricao: `Impressora "${anterior?.nome_host ?? id}" excluída (lixeira) — Justificativa: ${justificativa}`,
+    descricao: `Impressora "${anterior?.nome_host ?? id}" excluída (lixeira). Justificativa: ${justificativa}`,
     dados_anteriores: anteriorEnriquecido as any,
     usuario_id,
     usuario_nome,

@@ -53,13 +53,14 @@ describe('lib/audit - descricaoDiff', () => {
     expect(resultado).toContain('nome:')
   })
 
-  it('deve tratar valor null como travessão', () => {
+  it('deve tratar valor null como vazio (sem travessão)', () => {
     const anterior = { descricao: null }
     const novo = { descricao: 'Nova descrição' }
 
     const resultado = descricaoDiff(anterior, novo)
 
-    expect(resultado).toContain('—')
+    expect(resultado).toContain('vazio')
+    expect(resultado).not.toContain('—')
     expect(resultado).toContain('Nova descrição')
   })
 

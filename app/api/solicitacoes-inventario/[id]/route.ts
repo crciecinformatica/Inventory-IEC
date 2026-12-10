@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuditSession, registrarAuditoria } from '@/lib/audit'
 import {
   aplicarSolicitacaoInventario,
+  autoriaDaAprovacao,
   buscarSolicitacoesPendentesDoMalote,
   descartarUploadPendenteSolicitacao,
   ordenarSolicitacoesParaAplicacao,
@@ -160,8 +161,7 @@ export async function PATCH(request: Request, { params }: Props) {
           descricao: malotePendentes.length > 1 ? 'Pedido aprovado dentro de malote de inventário' : 'Solicitação de inventário aprovada',
           dados_anteriores: pedido as any,
           dados_novos: { solicitacao: aprovada, aplicado } as Prisma.InputJsonObject,
-          usuario_id: reviewer.usuario_id,
-          usuario_nome: reviewer.usuario_nome,
+          ...autoriaDaAprovacao(pedido, reviewer),
         })
       }
 
