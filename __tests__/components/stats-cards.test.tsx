@@ -53,7 +53,7 @@ describe('StatsCards - Cards de Estatísticas', () => {
       expect(screen.getByText('Máquinas')).toBeInTheDocument()
       expect(screen.getByText('Notebooks')).toBeInTheDocument()
       expect(screen.getByText('Aparelhos')).toBeInTheDocument()
-      expect(screen.getByText('Impressoras ativas')).toBeInTheDocument()
+      expect(screen.getByText('Impressoras Ativas')).toBeInTheDocument()
       expect(screen.getByText('Ramais')).toBeInTheDocument()
       expect(screen.getByText('Racks')).toBeInTheDocument()
     })
@@ -421,7 +421,7 @@ describe('StatsCards - Cards de Estatísticas', () => {
       render(<StatsCards stats={mockStats} />)
 
       // Todos os tipos devem estar presentes
-      const types = ['Máquinas', 'Notebooks', 'Aparelhos', 'Impressoras ativas', 'Ramais', 'Racks']
+      const types = ['Máquinas', 'Notebooks', 'Aparelhos', 'Impressoras Ativas', 'Ramais', 'Racks']
 
       types.forEach(type => {
         expect(screen.getByText(type)).toBeInTheDocument()
