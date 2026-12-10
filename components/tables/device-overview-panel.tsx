@@ -576,7 +576,6 @@ function latestDate(values: Array<string | null | undefined>) {
 function OverviewShell({
   title,
   accentClassName,
-  icon,
   metrics,
   listTitle,
   listItems,
@@ -619,9 +618,6 @@ function OverviewShell({
         </div>
         <div className="flex items-center gap-2">
           {exportConfig && <OverviewExportMenu config={exportConfig} />}
-          <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg text-white', accentClassName)}>
-            {icon}
-          </span>
         </div>
       </div>
 
@@ -911,9 +907,6 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
         </div>
         <div className="flex items-center gap-2">
           {exportConfig && <OverviewExportMenu config={exportConfig} />}
-          <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg text-white', accentClassName)}>
-            <Activity className="h-4 w-4" />
-          </span>
         </div>
       </div>
 

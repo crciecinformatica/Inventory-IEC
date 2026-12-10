@@ -106,3 +106,16 @@ html[data-crc-return] [data-animated-sheet-frame] .overflow-y-auto::after {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(300%); }
 }
+
+/* Celular/tablet: com menu lateral, modal ou painel aberto, o conteúdo escurecido
+   ao fundo não rola (a rolagem da página fica no <main>). */
+@media (max-width: 1023px) {
+  html[data-inventory-mobile-menu='open'] main,
+  html:has([data-scroll-lock]) main,
+  html:has([aria-modal='true']) main,
+  html:has(.fixed.inset-0[class*='bg-slate-950/']) main,
+  html:has(.fixed.inset-0[class*='bg-black/']) main {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}

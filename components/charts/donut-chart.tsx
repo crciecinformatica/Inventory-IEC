@@ -108,6 +108,10 @@ export function DonutChart({
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   // Fatias não são <button>: a trava global de cliques não as cobre, então limita aqui.
   const lastClickRef = useRef(0)
+  // No celular o toque dispara um "mouseenter" emulado sem o "mouseleave": o
+  // destaque de hover ficava preso e o centro/esmaecimento não seguiam a seleção.
+  // Hover só vale para mouse de verdade.
+  const pointerTypeRef = useRef<string>('mouse')
   // Assinatura do conteúdo: a rosca só reanima quando os números mudam de verdade,
   // não a cada render (o Recharts reanima sempre que recebe um array novo).
   const signature = items.map(item => `${item.id}:${item.value}`).join('|') + `#${free?.value ?? ''}:${free?.label ?? ''}`
@@ -145,6 +149,8 @@ export function DonutChart({
     <div
       className={cn('relative mx-auto aspect-square w-full max-w-[200px] [&_.recharts-surface]:outline-none [&_path]:outline-none', className)}
       onMouseLeave={() => setHovered(null)}
+      onPointerDownCapture={event => { pointerTypeRef.current = event.pointerType }}
+      onPointerMoveCapture={event => { pointerTypeRef.current = event.pointerType }}
     >
       <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 200, height: 200 }}>
         <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
@@ -170,12 +176,13 @@ export function DonutChart({
             isAnimationActive={!reduceMotion}
             animationDuration={600}
             animationEasing="ease-out"
-            onMouseEnter={(_, index) => setHovered(index)}
+            onMouseEnter={(_, index) => { if (pointerTypeRef.current === 'mouse') setHovered(index) }}
             onMouseLeave={() => setHovered(null)}
             onClick={(_, index) => {
               const now = performance.now()
               if (now - lastClickRef.current < 350) return
               lastClickRef.current = now
+              if (pointerTypeRef.current !== 'mouse') setHovered(null)
               const slice = slices[index]
               if (slice?.free) free?.onSelect?.()
               else if (onSelect && slice && !slice.members) onSelect(slice.id)

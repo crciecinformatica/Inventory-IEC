@@ -252,15 +252,17 @@ function SummaryPreview({
   anchorRef,
   onPointerEnter,
   onPointerLeave,
+  previewRef,
 }: {
   tipo: keyof typeof TIPO_CONFIG
   itens: AlocacaoItem[]
   anchorRef: RefObject<HTMLDivElement | null>
-  onPointerEnter: () => void
-  onPointerLeave: () => void
+  onPointerEnter: (event: React.PointerEvent) => void
+  onPointerLeave: (event: React.PointerEvent) => void
+  previewRef: RefObject<HTMLDivElement | null>
 }) {
   const cfg = TIPO_CONFIG[tipo]
-  const ref = useRef<HTMLDivElement | null>(null)
+  const ref = previewRef
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
   useLayoutEffect(() => {
@@ -345,6 +347,7 @@ function SummaryTile({
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const [open, setOpen] = useState(false)
   const closeTimer = useRef<number | null>(null)
+  const previewRef = useRef<HTMLDivElement | null>(null)
   const show = () => {
     if (closeTimer.current) window.clearTimeout(closeTimer.current)
     setOpen(true)
@@ -354,18 +357,52 @@ function SummaryTile({
     if (closeTimer.current) window.clearTimeout(closeTimer.current)
     closeTimer.current = window.setTimeout(() => setOpen(false), 120)
   }
+  // Hover só com mouse. No celular, segurar o dedo não é confiável: um toque abre
+  // e fixa o cartão; outro toque no card ou fora dele fecha.
+  const showMouse = (event: React.PointerEvent) => { if (event.pointerType === 'mouse') show() }
+  const hideMouse = (event: React.PointerEvent) => { if (event.pointerType === 'mouse') hide() }
+  // Foco abre só pelo teclado (o toque também foca o card e abriria duas vezes).
+  const pointerDownRef = useRef(false)
+  const showFocus = () => { if (!pointerDownRef.current) show() }
+  // Aberto por toque fica fixo: só fecha com outro toque (no card ou fora),
+  // não ao perder o foco (tocar no botão de copiar a senha tira o foco do card).
+  const pinnedRef = useRef(false)
+  const hideBlur = () => { if (!pinnedRef.current) hide() }
+  const toggleTouch = (event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse') return
+    if (closeTimer.current) window.clearTimeout(closeTimer.current)
+    setOpen(value => {
+      pinnedRef.current = !value
+      return !value
+    })
+  }
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutside = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (anchorRef.current?.contains(target) || previewRef.current?.contains(target)) return
+      pinnedRef.current = false
+      setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    return () => document.removeEventListener('pointerdown', closeOnOutside)
+  }, [open])
   useEffect(() => () => { if (closeTimer.current) window.clearTimeout(closeTimer.current) }, [])
 
   return (
     <div
       ref={anchorRef}
-      onPointerEnter={hasPreview ? show : undefined}
-      onPointerLeave={hasPreview ? hide : undefined}
-      onFocus={hasPreview ? show : undefined}
-      onBlur={hasPreview ? hide : undefined}
+      onPointerEnter={hasPreview ? showMouse : undefined}
+      onPointerLeave={hasPreview ? hideMouse : undefined}
+      onPointerDown={hasPreview ? () => { pointerDownRef.current = true } : undefined}
+      onPointerUp={hasPreview ? (event) => { toggleTouch(event); window.setTimeout(() => { pointerDownRef.current = false }, 0) } : undefined}
+      onFocus={hasPreview ? showFocus : undefined}
+      onBlur={hasPreview ? hideBlur : undefined}
       className={`relative rounded-lg border ${cfg.border} ${cfg.bg} px-3 py-2 ${hasPreview ? 'cursor-default outline-none transition hover:shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500/40' : ''}`}
       tabIndex={hasPreview ? 0 : undefined}
-      aria-label={hasPreview ? `${cfg.label}: ${count}. Passe o mouse para ver detalhes.` : undefined}
+      aria-label={hasPreview ? `${cfg.label}: ${count}. Passe o mouse ou toque para ver detalhes.` : undefined}
+      aria-expanded={hasPreview ? open : undefined}
     >
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-md bg-white/80 dark:bg-slate-900/80 flex items-center justify-center shadow-sm">
@@ -379,7 +416,7 @@ function SummaryTile({
         </div>
       </div>
       {hasPreview && open && (
-        <SummaryPreview tipo={tipo} itens={itens} anchorRef={anchorRef} onPointerEnter={show} onPointerLeave={hide} />
+        <SummaryPreview tipo={tipo} itens={itens} anchorRef={anchorRef} previewRef={previewRef} onPointerEnter={showMouse} onPointerLeave={hideMouse} />
       )}
     </div>
   )
