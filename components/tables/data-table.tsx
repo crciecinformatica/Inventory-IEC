@@ -4,7 +4,8 @@ import {
   useReactTable, getCoreRowModel, flexRender,
   type ColumnDef, type SortingState,
 } from '@tanstack/react-table'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DeadFace } from '@/components/icons/dead-face'
@@ -22,6 +23,43 @@ interface DataTableProps<T> {
   sort?: string
   dir?: 'asc' | 'desc'
   onSort?: (field: string, dir: 'asc' | 'desc') => void
+  /**
+   * Ordenação clicando no cabeçalho. Desligue quando a página já tem um seletor
+   * de ordenação nos filtros, para não haver dois controles fazendo a mesma coisa.
+   */
+  headerSorting?: boolean
+  /** Chave para guardar as larguras das colunas no navegador (padrão: a rota da página). */
+  storageKey?: string
+}
+
+const LARGURA_MINIMA = 64
+const PREFIXO_LARGURAS = 'crc-table-widths:'
+
+type Larguras = Record<string, number>
+
+function lerLarguras(chave: string): Larguras | null {
+  try {
+    const bruto = window.localStorage.getItem(chave)
+    if (!bruto) return null
+    const valor = JSON.parse(bruto) as unknown
+    if (!valor || typeof valor !== 'object') return null
+    const larguras: Larguras = {}
+    for (const [id, largura] of Object.entries(valor as Record<string, unknown>)) {
+      if (typeof largura === 'number' && Number.isFinite(largura)) larguras[id] = Math.max(LARGURA_MINIMA, largura)
+    }
+    return Object.keys(larguras).length > 0 ? larguras : null
+  } catch {
+    return null
+  }
+}
+
+function gravarLarguras(chave: string, larguras: Larguras | null) {
+  try {
+    if (larguras) window.localStorage.setItem(chave, JSON.stringify(larguras))
+    else window.localStorage.removeItem(chave)
+  } catch {
+    // localStorage indisponível (modo privado/cota): segue sem salvar.
+  }
 }
 
 // Larguras fixas: Math.random() dava uma largura no servidor e outra no navegador (erro de hidratação).
@@ -41,8 +79,66 @@ function SkeletonRow({ cols, row = 0 }: { cols: number; row?: number }) {
 
 export function DataTable<T>({
   columns, data, total, page, totalPages,
-  onPageChange, onRowClick, isLoading, filters, sort, dir, onSort
+  onPageChange, onRowClick, isLoading, filters, sort, dir, onSort, headerSorting = true, storageKey
 }: DataTableProps<T>) {
+  // Larguras das colunas ajustadas pelo usuário: ficam só no navegador
+  // (localStorage), por página, nunca na conta. Sem ajuste, a tabela usa o
+  // layout automático de sempre.
+  const pathname = usePathname()
+  const chaveLarguras = `${PREFIXO_LARGURAS}${storageKey ?? pathname ?? 'tabela'}`
+  const [larguras, setLarguras] = useState<Larguras | null>(null)
+  const larguraRef = useRef<Larguras | null>(null)
+  const thRefs = useRef(new Map<string, HTMLTableCellElement>())
+  useEffect(() => {
+    const salvas = lerLarguras(chaveLarguras)
+    larguraRef.current = salvas
+    setLarguras(salvas)
+  }, [chaveLarguras])
+
+  const iniciarRedimensionamento = useCallback((colunaId: string, evento: React.PointerEvent<HTMLDivElement>) => {
+    evento.preventDefault()
+    evento.stopPropagation()
+    // Primeiro ajuste: congela a largura atual de todas as colunas, para só a
+    // arrastada mudar.
+    const base: Larguras = { ...(larguraRef.current ?? {}) }
+    thRefs.current.forEach((th, id) => {
+      if (base[id] === undefined) base[id] = Math.round(th.getBoundingClientRect().width)
+    })
+    const inicioX = evento.clientX
+    const inicial = base[colunaId] ?? LARGURA_MINIMA
+    const alvo = evento.currentTarget
+    alvo.setPointerCapture(evento.pointerId)
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    const mover = (e: PointerEvent) => {
+      const proximo = { ...base, [colunaId]: Math.max(LARGURA_MINIMA, Math.round(inicial + e.clientX - inicioX)) }
+      larguraRef.current = proximo
+      setLarguras(proximo)
+    }
+    const soltar = () => {
+      alvo.removeEventListener('pointermove', mover)
+      alvo.removeEventListener('pointerup', soltar)
+      alvo.removeEventListener('pointercancel', soltar)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      gravarLarguras(chaveLarguras, larguraRef.current)
+    }
+    alvo.addEventListener('pointermove', mover)
+    alvo.addEventListener('pointerup', soltar)
+    alvo.addEventListener('pointercancel', soltar)
+  }, [chaveLarguras])
+
+  const restaurarLarguras = useCallback(() => {
+    larguraRef.current = null
+    setLarguras(null)
+    gravarLarguras(chaveLarguras, null)
+  }, [chaveLarguras])
+
+  const larguraTotal = larguras
+    ? Object.values(larguras).reduce((soma, largura) => soma + largura, 0)
+    : 0
+
   const [sorting, setSorting] = useState<SortingState>([])
 
   const table = useReactTable({
@@ -64,6 +160,7 @@ export function DataTable<T>({
     manualSorting: true,   // NOVO — desliga sort client-side
     pageCount: totalPages,
     enableSortingRemoval: false, // NOVO — alterna só asc/desc sem reset
+    enableSorting: headerSorting,
   })
 
   useState(() => {
@@ -83,20 +180,60 @@ export function DataTable<T>({
   const showSkeleton = isLoading && !hasRows
   const refreshing = isLoading && hasRows
 
-  // Sem pulo de tela: ao filtrar (ex.: clicar num card do overview) a tabela fica com
-  // poucas linhas e a página encolheria, puxando o scroll. A tabela guarda a maior
-  // altura que já teve nesta tela e não fica menor que ela.
+  // Sem pulo de tela e sem área vazia: ao filtrar (ex.: clicar num card do overview)
+  // a tabela fica com poucas linhas e a página encolheria de uma vez, puxando o
+  // scroll. Seguramos a altura anterior por um instante e depois encolhemos com
+  // transição até o tamanho real, sem deixar um painel vazio enorme.
   const frameRef = useRef<HTMLDivElement>(null)
-  const [reservedHeight, setReservedHeight] = useState(0)
   useLayoutEffect(() => {
     const frame = frameRef.current
     if (!frame || typeof ResizeObserver === 'undefined') return
+    let lastHeight = 0
+    let releaseTimer: number | undefined
+    let clearTimer: number | undefined
+
+    const naturalHeight = () => {
+      const style = getComputedStyle(frame)
+      const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+      return Array.from(frame.children)
+        .filter(child => getComputedStyle(child).position !== 'absolute')
+        .reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0) + borders
+    }
+
     const observer = new ResizeObserver(() => {
-      const height = frame.scrollHeight
-      setReservedHeight(current => (height > current ? height : current))
+      const natural = naturalHeight()
+      if (natural >= lastHeight || lastHeight === 0) {
+        window.clearTimeout(releaseTimer)
+        window.clearTimeout(clearTimer)
+        frame.style.transition = ''
+        frame.style.minHeight = ''
+        lastHeight = natural
+        return
+      }
+      // Encolheu: segura a altura anterior e solta suavemente.
+      if (!frame.style.minHeight) {
+        frame.style.transition = ''
+        frame.style.minHeight = `${lastHeight}px`
+      }
+      lastHeight = natural
+      window.clearTimeout(releaseTimer)
+      window.clearTimeout(clearTimer)
+      releaseTimer = window.setTimeout(() => {
+        frame.style.transition = 'min-height 320ms ease'
+        frame.style.minHeight = `${naturalHeight()}px`
+        clearTimer = window.setTimeout(() => {
+          frame.style.transition = ''
+          frame.style.minHeight = ''
+        }, 360)
+      }, 450)
     })
     observer.observe(frame)
-    return () => observer.disconnect()
+    for (const child of Array.from(frame.children)) observer.observe(child)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(releaseTimer)
+      window.clearTimeout(clearTimer)
+    }
   }, [])
 
   return (
@@ -111,7 +248,6 @@ export function DataTable<T>({
       <div
         ref={frameRef}
         className="relative flex flex-col bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl overflow-hidden"
-        style={reservedHeight ? { minHeight: reservedHeight } : undefined}
         aria-busy={isLoading || undefined}
       >
         {refreshing && (
@@ -121,14 +257,22 @@ export function DataTable<T>({
         )}
         {/* Table wrapper — horizontal scroll on small screens */}
         <div className="crc-scrollbar overflow-x-auto bg-slate-50/40 dark:bg-slate-950/20">
-          <table className="w-full text-sm min-w-[600px]">
+          <table
+            className={cn('text-sm', larguras ? 'table-fixed' : 'w-full min-w-[600px]')}
+            style={larguras ? { width: larguraTotal, minWidth: '100%' } : undefined}
+          >
             <thead>
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id} className="border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
                   {hg.headers.map((header) => (
                     <th
                       key={header.id}
-                      className="px-4 py-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide whitespace-nowrap"
+                      ref={el => {
+                        if (el) thRefs.current.set(header.column.id, el)
+                        else thRefs.current.delete(header.column.id)
+                      }}
+                      style={larguras?.[header.column.id] ? { width: larguras[header.column.id] } : undefined}
+                      className="group/th relative px-4 py-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide whitespace-nowrap overflow-hidden text-ellipsis"
                     >
                       {header.isPlaceholder ? null : (
                         <div
@@ -147,6 +291,19 @@ export function DataTable<T>({
                           )}
                         </div>
                       )}
+                      {/* Barra para arrastar e ajustar a largura (duplo clique restaura). */}
+                      <div
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Ajustar largura da coluna"
+                        data-allow-repeat
+                        onPointerDown={evento => iniciarRedimensionamento(header.column.id, evento)}
+                        onClick={evento => evento.stopPropagation()}
+                        onDoubleClick={evento => { evento.stopPropagation(); restaurarLarguras() }}
+                        className="absolute inset-y-0 right-0 z-10 flex w-2.5 cursor-col-resize touch-none select-none justify-center"
+                      >
+                        <span className="my-2 w-px rounded-full bg-slate-200 transition-colors group-hover/th:bg-slate-300 hover:!bg-blue-500 dark:bg-slate-700 dark:group-hover/th:bg-slate-600" />
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -176,7 +333,7 @@ export function DataTable<T>({
                       )}
                     >
                       {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-4 py-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td key={cell.id} className={cn('px-4 py-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap text-sm', larguras && 'overflow-hidden text-ellipsis')}>
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}

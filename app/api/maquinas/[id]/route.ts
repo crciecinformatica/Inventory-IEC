@@ -150,7 +150,7 @@ export async function DELETE(request: Request, { params }: Props) {
 
   await registrarAuditoria({
     tabela: 'maquinas', registro_id: id, acao: 'DELETE',
-    descricao: `Máquina "${anterior?.nome_host ?? id}" excluída (lixeira) — Justificativa: ${justificativa}`,
+    descricao: `Máquina "${anterior?.nome_host ?? id}" excluída (lixeira). Justificativa: ${justificativa}`,
     dados_anteriores: anteriorEnriquecido as any,
     usuario_id, usuario_nome,
   })

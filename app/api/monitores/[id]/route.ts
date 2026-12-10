@@ -56,7 +56,7 @@ export async function DELETE(request: Request, { params }: Props) {
 
   await registrarAuditoria({
     tabela: 'monitores', registro_id: id, acao: 'DELETE',
-    descricao: `Monitor "${anterior.codigo_interno ?? anterior.patrimonio ?? anterior.modelo ?? id}" excluído (lixeira) — Justificativa: ${justificativa}`,
+    descricao: `Monitor "${anterior.codigo_interno ?? anterior.patrimonio ?? anterior.modelo ?? id}" excluído (lixeira). Justificativa: ${justificativa}`,
     dados_anteriores: anterior as any,
     usuario_id, usuario_nome,
   })

@@ -22,6 +22,7 @@ import type { AlocacaoAtiva } from '@/types'
 import { ACAO_LABELS, type AuditLog } from '@/lib/audit-constants'
 import { OverviewExportMenu, type OverviewExportConfig } from '@/components/tables/overview-export-menu'
 import { DonutChart, donutSlots, type DonutItem } from '@/components/charts/donut-chart'
+import { OverviewSkeletonBody } from '@/components/layout/page-skeletons'
 
 type DeviceOverviewAllocation = Omit<AlocacaoAtiva, 'colaborador'> & {
   colaborador?: AlocacaoAtiva['colaborador']
@@ -988,6 +989,9 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
                   label: 'Livres',
                   selected: activeFilterKeys.has(getOverviewFilterKey({ kind: 'free' })),
                   onSelect: () => onFilter?.({ kind: 'free' }),
+                  freeWithin: ids => sectors
+                    .filter(sector => ids.includes(sector.setor))
+                    .reduce((sum, sector) => sum + (sector.total - sector.allocated), 0),
                 }}
               />
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -1410,46 +1414,10 @@ export function AuditOverviewPanel({ total, items, activeFilters, isLoading = fa
   )
 }
 
-function OverviewLoading({ accentClassName }: { accentClassName: string }) {
-  return (
-    <div className="space-y-4" aria-label="Carregando overview">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, index) => (
-          <div key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-            <div className="mb-3 flex items-center gap-2">
-              <span className={cn('h-3.5 w-3.5 rounded-full animate-pulse', accentClassName)} />
-              <div className="h-3 w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-            </div>
-            <div className="h-6 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-          <div className="mb-4 h-3 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="flex h-44 items-center justify-center">
-            <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-slate-200 border-t-blue-500 dark:border-slate-800 dark:border-t-blue-400 animate-spin" />
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-          <div className="mb-4 h-3 w-36 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="rounded-md bg-white px-3 py-2 dark:bg-slate-900">
-                <div className="mb-2 flex items-center gap-2">
-                  <span className={cn('h-2.5 w-2.5 rounded-full animate-pulse', accentClassName)} />
-                  <div className="h-3 w-28 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-                </div>
-                <div className="h-3 w-36 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+function OverviewLoading({ accentClassName: _accentClassName }: { accentClassName: string }) {
+  void _accentClassName
+  // Mesmo formato do overview carregado (métricas + caixa de setores com rosca).
+  return <OverviewSkeletonBody />
 }
 
 function SectionTitle({ icon, label }: { icon: ReactNode; label: string }) {

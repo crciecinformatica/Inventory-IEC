@@ -33,11 +33,11 @@ export const TABELA_LABELS: Record<string, string> = {
   usuarios: 'Usuários',
   solicitacoes_usuarios: 'Solicitações de Usuário',
   solicitacoes_inventario: 'Solicitações de Inventário',
-  forum_topicos: 'Fórum — Tópicos',
-  forum_comentarios: 'Fórum — Comentários',
-  forum_reacoes: 'Fórum — Reações',
-  forum_arquivos: 'Fórum — Arquivos',
-  forum_pastas: 'Fórum — Pastas',
+  forum_topicos: 'Fórum - Tópicos',
+  forum_comentarios: 'Fórum - Comentários',
+  forum_reacoes: 'Fórum - Reações',
+  forum_arquivos: 'Fórum - Arquivos',
+  forum_pastas: 'Fórum - Pastas',
 }
 
 interface AuditParams {
@@ -49,6 +49,9 @@ interface AuditParams {
   dados_novos?: Record<string, unknown> | null
   usuario_id?: string | null
   usuario_nome?: string | null
+  /** Quem aprovou, quando a alteração veio de um pedido (usuario_* = quem pediu). */
+  aprovado_por_id?: string | null
+  aprovado_por_nome?: string | null
 }
 
 export async function registrarAuditoria(params: AuditParams) {
@@ -63,6 +66,8 @@ export async function registrarAuditoria(params: AuditParams) {
         dados_novos: params.dados_novos as Prisma.InputJsonValue | undefined,
         usuario_id: params.usuario_id ?? null,
         usuario_nome: params.usuario_nome ?? null,
+        aprovado_por_id: params.aprovado_por_id ?? null,
+        aprovado_por_nome: params.aprovado_por_nome ?? null,
       },
     })
   } catch (err) {
@@ -81,6 +86,12 @@ export async function getAuditSession() {
   }
 }
 
+function valorDiff(valor: unknown) {
+  if (valor === null || valor === undefined || valor === '') return 'vazio'
+  if (valor instanceof Date) return `"${valor.toISOString().slice(0, 10)}"`
+  return `"${String(valor)}"`
+}
+
 // Gerar descrição legível da diferença entre dois objetos
 export function descricaoDiff(
   anterior: Record<string, unknown>,
@@ -92,7 +103,7 @@ export function descricaoDiff(
   for (const key of Object.keys(novo)) {
     if (camposIgnorados.includes(key)) continue
     if (JSON.stringify(anterior[key]) !== JSON.stringify(novo[key])) {
-      mudancas.push(`${key}: "${anterior[key] ?? '—'}" → "${novo[key] ?? '—'}"`)
+      mudancas.push(`${key}: ${valorDiff(anterior[key])} → ${valorDiff(novo[key])}`)
     }
   }
 

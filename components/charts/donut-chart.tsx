@@ -89,7 +89,17 @@ export function DonutChart({
   selectedIds?: string[]
   onSelect?: (id: string) => void
   /** Fatia própria para o que está livre/desocupado (ex.: máquinas sem colaborador). */
-  free?: { value: number; label?: string; selected?: boolean; onSelect?: () => void }
+  free?: {
+    value: number
+    label?: string
+    selected?: boolean
+    onSelect?: () => void
+    /**
+     * Livres + fatias selecionadas é interseção (livres DENTRO desses grupos), não
+     * soma. Recebe os ids selecionados e devolve quantos livres há neles.
+     */
+    freeWithin?: (ids: string[]) => number
+  }
   className?: string
 }) {
   const reduceMotion = useReducedMotion()
@@ -111,9 +121,14 @@ export function DonutChart({
   const hasSelection = selected.size > 0 || Boolean(free?.selected)
   const isSelected = (slice: Slice) => slice.free ? Boolean(free?.selected) : slice.members ? slice.members.some(id => selected.has(id)) : selected.has(slice.id)
   const freeSelected = Boolean(free?.selected) && (free?.value ?? 0) > 0
-  const selectedTotal = sorted.filter(item => selected.has(item.id)).reduce((sum, item) => sum + item.value, 0) + (freeSelected ? free!.value : 0)
+  const freeIntersection = freeSelected && selected.size > 0 && free?.freeWithin
+  const selectedTotal = freeIntersection
+    ? free!.freeWithin!(Array.from(selected))
+    : sorted.filter(item => selected.has(item.id)).reduce((sum, item) => sum + item.value, 0) + (freeSelected ? free!.value : 0)
   const selectedCount = selected.size + (freeSelected ? 1 : 0)
-  const selectedLabel = selectedCount === 1
+  const selectedLabel = freeIntersection
+    ? `${free?.label ?? 'Livres'} em ${selected.size === 1 ? (sorted.find(item => selected.has(item.id))?.label ?? '1 grupo') : `${selected.size} grupos`}`
+    : selectedCount === 1
     ? (freeSelected && selected.size === 0 ? (free?.label ?? 'Livres') : (sorted.find(item => selected.has(item.id))?.label ?? 'selecionado'))
     : `${selectedCount} selecionados`
   const active = hovered >= 0 ? slices[hovered] : undefined

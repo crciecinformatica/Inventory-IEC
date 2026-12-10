@@ -500,7 +500,7 @@ export default function NotebooksPage() {
         accessorKey: "categoria",
         header: "Categoria",
 
-        enableSorting: false,
+        enableSorting: true,
 
         cell: ({ row }) => (
           <CategoriaBadge
@@ -515,7 +515,7 @@ export default function NotebooksPage() {
         accessorKey: "setor",
         header: "Setor",
 
-        enableSorting: false,
+        enableSorting: true,
 
         cell: ({ row }) =>
           row.original.setor_nome ?? "—",
@@ -525,7 +525,7 @@ export default function NotebooksPage() {
         accessorKey: "localidade_nome",
         header: "Localidade",
 
-        enableSorting: false,
+        enableSorting: true,
 
         cell: ({ row }) =>
           row.original.localidade_nome ??
@@ -534,6 +534,7 @@ export default function NotebooksPage() {
 
       {
         accessorKey: "data_revisao",
+        enableSorting: false,
         header: "Última revisão",
 
         cell: ({ row }) => (
@@ -722,45 +723,6 @@ export default function NotebooksPage() {
         </option>
       </select>
 
-      <select
-        value={`${sort}:${dir}`}
-        onChange={(e) => {
-          const [s, d] =
-            e.target.value.split(":");
-
-          setSort(s);
-          setDir(
-            d as "asc" | "desc",
-          );
-
-          setPage(1);
-        }}
-        className={inputCls}
-      >
-        <option value="modelo:asc">
-          Modelo A→Z
-        </option>
-
-        <option value="modelo:desc">
-          Modelo Z→A
-        </option>
-
-        <option value="created_at:desc">
-          Mais recentes
-        </option>
-
-        <option value="created_at:asc">
-          Mais antigos
-        </option>
-
-        <option value="fabricante:asc">
-          Fabricante A→Z
-        </option>
-
-        <option value="setor:asc">
-          Setor A→Z
-        </option>
-      </select>
     </>
   );
 

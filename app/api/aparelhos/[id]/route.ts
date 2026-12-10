@@ -245,7 +245,7 @@ export async function DELETE(
     tabela: 'aparelhos',
     registro_id: id,
     acao: 'DELETE',
-    descricao: `Aparelho "${anterior?.modelo ?? id}" excluído (lixeira) — Justificativa: ${justificativa}`,
+    descricao: `Aparelho "${anterior?.modelo ?? id}" excluído (lixeira). Justificativa: ${justificativa}`,
     dados_anteriores: anteriorEnriquecido as any,
     usuario_id,
     usuario_nome,

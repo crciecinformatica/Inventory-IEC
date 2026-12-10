@@ -626,6 +626,8 @@ model audit_log {
   dados_novos      Json?
   usuario_id       String?   @db.Uuid
   usuario_nome     String?
+  aprovado_por_id   String?   @db.Uuid
+  aprovado_por_nome String?
   created_at       DateTime? @default(now()) @db.Timestamptz(6)
 
   @@index([tabela], map: "idx_audit_log_tabela")

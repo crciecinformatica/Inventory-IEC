@@ -13,7 +13,8 @@ async function getDashboardData() {
  const maquinas = await prisma.maquinas.count();
  const notebooks = await prisma.notebooks.count();
  const aparelhos = await prisma.aparelhos.count();
- const impressoras = await prisma.impressoras.count();
+ // Só impressoras ativas (status false = inativa; nulo conta como ativa, igual à tela de Impressoras).
+ const impressoras = await prisma.impressoras.count({ where: { OR: [{ status: true }, { status: null }] } });
  const ramais = await prisma.ramais.count();
  const racks = await prisma.racks.count();
 

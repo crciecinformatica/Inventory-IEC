@@ -169,7 +169,7 @@ export default function ForumPage() {
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-slate-950 text-slate-100">
       <div className="mx-auto grid max-w-screen-2xl gap-5 p-4 md:p-6 xl:grid-cols-[250px_minmax(0,1fr)_320px]">
-        <aside className="space-y-4 xl:sticky xl:top-6 xl:h-[calc(100vh-6rem)]">
+        <aside className="space-y-4 xl:sticky xl:top-6 xl:h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain crc-scrollbar xl:pr-1 xl:pb-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl shadow-black/10">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -364,7 +364,7 @@ export default function ForumPage() {
           )}
         </main>
 
-        <aside className="hidden space-y-4 xl:block xl:sticky xl:top-6 xl:h-[calc(100vh-6rem)]">
+        <aside className="hidden space-y-4 xl:block xl:sticky xl:top-6 xl:h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain crc-scrollbar xl:pr-1 xl:pb-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl shadow-black/10">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Contexto selecionado</p>
             {selected ? (

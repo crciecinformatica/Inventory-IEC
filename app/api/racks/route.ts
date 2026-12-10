@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ordenarInventario } from '@/lib/ordenacao'
 import { idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
@@ -28,11 +29,6 @@ export async function GET(request: Request) {
     const localidadeIds = parseSetorIds(localidadeId)
     const sort    = searchParams.get('sort') || 'nome_switch'
     const dir     = searchParams.get('dir') === 'desc' ? 'desc' : 'asc'
-
-    const validSortFields: Record<string, boolean> = {
-      nome_switch: true, numero_patrimonio: true, created_at: true,
-    }
-    const safeSort = validSortFields[sort] ? sort : 'nome_switch'
 
     const AND: any[] = []
 
@@ -65,7 +61,7 @@ export async function GET(request: Request) {
       setor_rel: { select: { id: true, nome: true } },
       localidade_rel: { select: { id: true, nome: true } },
     }
-    const orderBy = { [safeSort]: dir }
+    const orderBy = ordenarInventario(sort, dir, ['nome_switch', 'numero_patrimonio', 'created_at'], 'nome_switch')
 
     const [data, total] = search
       ? await paginarPorRelevancia({

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ScrollText, ArrowRight } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { enriquecerAuditoria } from '@/lib/audit-rotulos'
 
 const ACAO_COLORS: Record<string, string> = {
   CREATE:          'bg-green-500',
@@ -10,6 +11,8 @@ const ACAO_COLORS: Record<string, string> = {
   DESALOCAR:       'bg-orange-500',
   EDITAR_ALOCACAO: 'bg-amber-500',
   RESTAURAR:       'bg-cyan-500',
+  APROVAR:         'bg-emerald-500',
+  RECUSAR:         'bg-rose-500',
 }
 
 const ACAO_LABELS: Record<string, string> = {
@@ -20,6 +23,8 @@ const ACAO_LABELS: Record<string, string> = {
   DESALOCAR:       'Desalocação',
   EDITAR_ALOCACAO: 'Ed. Alocação',
   RESTAURAR:       'Restauração',
+  APROVAR:         'Aprovação',
+  RECUSAR:         'Recusa',
 }
 
 const TABELAS_LABELS: Record<string, string> = {
@@ -30,6 +35,9 @@ const TABELAS_LABELS: Record<string, string> = {
   ramais:             'Ramais',
   racks:              'Racks',
   colaboradores:      'Colaboradores',
+  monitores:          'Monitores',
+  solicitacoes_inventario: 'Pedidos',
+  alocacoes_monitores: 'Alocações',
   alocacoes_maquinas: 'Alocações',
   alocacoes_notebooks:'Alocações',
   alocacoes_aparelhos:'Alocações',
@@ -41,7 +49,7 @@ async function getUltimasAuditorias() {
     where: { tabela: { not: 'solicitacoes' } },
     orderBy: { created_at: 'desc' },
     take: 5,
-  })
+  }).then(enriquecerAuditoria)
 }
 
 export async function UltimasAuditoriasCard() {
@@ -111,8 +119,13 @@ export async function UltimasAuditoriasCard() {
                   {formatDateTime(log.created_at)}
                 </p>
                 {log.usuario_nome && (
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[100px]">
-                    {log.usuario_nome}
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[140px]" title={log.aprovado_por_nome ? `Solicitado por ${log.usuario_nome}` : log.usuario_nome}>
+                    {log.aprovado_por_nome ? `Solicitado: ${log.usuario_nome}` : log.usuario_nome}
+                  </p>
+                )}
+                {log.aprovado_por_nome && (
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[140px]" title={`Aprovado por ${log.aprovado_por_nome}`}>
+                    Aprovado: {log.aprovado_por_nome}
                   </p>
                 )}
               </div>

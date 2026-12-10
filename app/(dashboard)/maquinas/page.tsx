@@ -289,10 +289,11 @@ export default function MaquinasPage() {
       accessorKey: 'categoria',
       header: 'Categoria',
       cell: ({ row }) => <CategoriaBadge categoria={row.original.categoria} />,
-      enableSorting: false,
+      enableSorting: true,
     },
     {
       accessorKey: 'setor',
+      enableSorting: true,
       header: 'Setor',
       cell: ({ row }) => row.original.setor_nome ?? '—',
     },
@@ -300,7 +301,7 @@ export default function MaquinasPage() {
       accessorKey: 'localidade_nome',
       header: 'Localidade',
       cell: ({ row }) => row.original.localidade_nome ?? '—',
-      enableSorting: false,
+      enableSorting: true,
     },
     {
       id: 'alocado',
@@ -410,25 +411,6 @@ export default function MaquinasPage() {
         <option value="livre">Disponíveis</option>
       </select>
 
-      {/* Ordenação */}
-      <select
-        value={`${sort}:${dir}`}
-        onChange={(e) => {
-          const [s, d] = e.target.value.split(':')
-          setSort(s)
-          setDir(d as 'asc' | 'desc')
-          setPage(1)
-        }}
-        className={inputCls}
-      >
-        <option value="endereco_ip:asc">IP A→Z</option>
-        <option value="endereco_ip:desc">IP Z→A</option>
-        <option value="nome_host:asc">Host A→Z</option>
-        <option value="nome_host:desc">Host Z→A</option>
-        <option value="created_at:desc">Mais recentes</option>
-        <option value="created_at:asc">Mais antigos</option>
-        <option value="fabricante:asc">Fabricante A→Z</option>
-      </select>
     </>
   )
 

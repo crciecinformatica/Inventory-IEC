@@ -90,7 +90,7 @@ const baseColumns: ColumnDef<Aparelho>[] = [
   {
     accessorKey: "setor",
     header: "Setor",
-    enableSorting: false,
+    enableSorting: true,
     cell: ({ row }) =>
       row.original.setor_nome ??
       row.original.localidade_nome ??
@@ -99,12 +99,13 @@ const baseColumns: ColumnDef<Aparelho>[] = [
   {
     accessorKey: "localidade_nome",
     header: "Localidade",
-    enableSorting: false,
+    enableSorting: true,
     cell: ({ row }) =>
       row.original.localidade_nome ?? "—",
   },
   {
     accessorKey: "status",
+    enableSorting: false,
     header: "Status",
     cell: ({ getValue }) => (
       <BoolBadge
@@ -116,6 +117,7 @@ const baseColumns: ColumnDef<Aparelho>[] = [
   },
   {
     accessorKey: "chip",
+    enableSorting: false,
     header: "Chip",
     cell: ({ getValue }) => (
       <BoolBadge value={getValue() as boolean} />
@@ -638,45 +640,6 @@ export default function AparelhosPage() {
         </option>
       </select>
 
-      {/* Ordenação */}
-      <select
-        value={`${sort}:${dir}`}
-        onChange={(e) => {
-          const [s, d] =
-            e.target.value.split(":");
-
-          setSort(s);
-
-          setDir(d as "asc" | "desc");
-
-          setPage(1);
-        }}
-        className={inputCls}
-      >
-        <option value="modelo:asc">
-          Modelo A→Z
-        </option>
-
-        <option value="modelo:desc">
-          Modelo Z→A
-        </option>
-
-        <option value="created_at:desc">
-          Mais recentes
-        </option>
-
-        <option value="created_at:asc">
-          Mais antigos
-        </option>
-
-        <option value="tipo:asc">
-          Tipo A→Z
-        </option>
-
-        <option value="setor_id:asc">
-          Setor A→Z
-        </option>
-      </select>
     </>
   );
 

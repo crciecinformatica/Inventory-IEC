@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ordenarInventario } from '@/lib/ordenacao'
 import { activeAllocationNames, idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
@@ -32,12 +33,6 @@ export async function GET(request: Request) {
     const alocacao  = searchParams.get('alocacao')   || ''
     const sort      = searchParams.get('sort')       || 'modelo'
     const dir       = searchParams.get('dir') === 'desc' ? 'desc' : 'asc'
-
-    const validSortFields: Record<string, boolean> = {
-      modelo: true, fabricante: true, numero_patrimonio: true,
-      created_at: true,
-    }
-    const safeSort = validSortFields[sort] ? sort : 'modelo'
 
     const AND: any[] = []
 
@@ -99,7 +94,7 @@ export async function GET(request: Request) {
     }
 
     const where: any = AND.length > 0 ? { AND } : {}
-    const orderBy = { [safeSort]: dir }
+    const orderBy = ordenarInventario(sort, dir, ['modelo', 'fabricante', 'numero_patrimonio', 'created_at', 'categoria'], 'modelo')
 
     const include = {
       alocacoes: {

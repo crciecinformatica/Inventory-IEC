@@ -196,7 +196,7 @@ export async function DELETE(
     tabela: 'colaboradores',
     registro_id: id,
     acao: 'DELETE',
-    descricao: `Colaborador "${anterior?.nome ?? id}" excluído (lixeira) — Justificativa: ${justificativa}`,
+    descricao: `Colaborador "${anterior?.nome ?? id}" excluído (lixeira). Justificativa: ${justificativa}`,
     dados_anteriores:
       anteriorEnriquecido as any,
     usuario_id,

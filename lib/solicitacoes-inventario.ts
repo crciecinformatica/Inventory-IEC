@@ -34,6 +34,34 @@ type SolicitacaoInventarioAplicavel = {
   pedido_pai_id?: string | null
   malote_id?: string | null
   malote_ordem?: number | null
+  solicitante_id?: string | null
+  solicitante_nome?: string | null
+}
+
+type AutoriaAuditoria = {
+  usuario_id: string | null
+  usuario_nome: string | null
+  aprovado_por_id?: string | null
+  aprovado_por_nome?: string | null
+}
+
+/**
+ * Alteração aplicada por aprovação: fica no nome de quem pediu e guarda quem
+ * aprovou. Sem solicitante conhecido, cai no revisor (comportamento antigo).
+ */
+export function autoriaDaAprovacao(
+  solicitacao: { solicitante_id?: string | null; solicitante_nome?: string | null },
+  reviewer: { usuario_id: string | null; usuario_nome: string | null },
+): AutoriaAuditoria {
+  if (!solicitacao.solicitante_id && !solicitacao.solicitante_nome) {
+    return { usuario_id: reviewer.usuario_id, usuario_nome: reviewer.usuario_nome }
+  }
+  return {
+    usuario_id: solicitacao.solicitante_id ?? null,
+    usuario_nome: solicitacao.solicitante_nome ?? null,
+    aprovado_por_id: reviewer.usuario_id,
+    aprovado_por_nome: reviewer.usuario_nome,
+  }
 }
 
 type SolicitacaoInventarioResponse = SolicitacaoInventarioAplicavel & {
@@ -92,11 +120,11 @@ export const SOLICITACAO_INVENTARIO_RECURSOS: Record<string, ResourceConfig> = {
   ramais: { delegate: 'ramais', label: 'Ramais' },
   racks: { delegate: 'racks', label: 'Racks' },
   colaboradores: { delegate: 'colaboradores', label: 'Colaboradores' },
-  alocacoes_maquinas: { delegate: 'alocacoes_maquinas', label: 'Alocações — Máquinas', alocacao: true },
-  alocacoes_notebooks: { delegate: 'alocacoes_notebooks', label: 'Alocações — Notebooks', alocacao: true },
-  alocacoes_aparelhos: { delegate: 'alocacoes_aparelhos', label: 'Alocações — Aparelhos', alocacao: true },
-  alocacoes_ramais: { delegate: 'alocacoes_ramais', label: 'Alocações — Ramais', alocacao: true },
-  alocacoes_monitores: { delegate: 'alocacoes_monitores', label: 'Alocações — Monitores', alocacao: true },
+  alocacoes_maquinas: { delegate: 'alocacoes_maquinas', label: 'Alocações - Máquinas', alocacao: true },
+  alocacoes_notebooks: { delegate: 'alocacoes_notebooks', label: 'Alocações - Notebooks', alocacao: true },
+  alocacoes_aparelhos: { delegate: 'alocacoes_aparelhos', label: 'Alocações - Aparelhos', alocacao: true },
+  alocacoes_ramais: { delegate: 'alocacoes_ramais', label: 'Alocações - Ramais', alocacao: true },
+  alocacoes_monitores: { delegate: 'alocacoes_monitores', label: 'Alocações - Monitores', alocacao: true },
   forum_arquivos: { delegate: 'forum_arquivos', label: 'Documentos do Fórum' },
 }
 
@@ -503,7 +531,7 @@ export async function validarColaboradorSemOutraMaquinaAtiva(params: {
 async function registrarDesalocacoesPorInativacao(
   colaboradorId: string,
   colaboradorNome: string,
-  user: { usuario_id: string | null; usuario_nome: string | null },
+  user: AutoriaAuditoria,
 ) {
   const agora = new Date()
   const [maquinas, notebooks, aparelhos, ramais] = await Promise.all([
@@ -555,8 +583,7 @@ async function registrarDesalocacoesPorInativacao(
         ativo: true,
       },
       dados_novos: { alocacao_id: a.id, maquina_id: a.maquina_id, colaborador_id: colaboradorId, colaborador_nome: colaboradorNome, data_fim: agora, ativo: false },
-      usuario_id: user.usuario_id,
-      usuario_nome: user.usuario_nome,
+      ...user,
     })),
     ...notebooks.map(a => registrarAuditoria({
       tabela: 'alocacoes_notebooks',
@@ -572,8 +599,7 @@ async function registrarDesalocacoesPorInativacao(
         ativo: true,
       },
       dados_novos: { alocacao_id: a.id, notebook_id: a.notebook_id, colaborador_id: colaboradorId, colaborador_nome: colaboradorNome, data_fim: agora, ativo: false },
-      usuario_id: user.usuario_id,
-      usuario_nome: user.usuario_nome,
+      ...user,
     })),
     ...aparelhos.map(a => registrarAuditoria({
       tabela: 'alocacoes_aparelhos',
@@ -589,8 +615,7 @@ async function registrarDesalocacoesPorInativacao(
         ativo: true,
       },
       dados_novos: { alocacao_id: a.id, aparelho_id: a.aparelho_id, colaborador_id: colaboradorId, colaborador_nome: colaboradorNome, data_fim: agora, ativo: false },
-      usuario_id: user.usuario_id,
-      usuario_nome: user.usuario_nome,
+      ...user,
     })),
     ...ramais.map(a => registrarAuditoria({
       tabela: 'alocacoes_ramais',
@@ -606,8 +631,7 @@ async function registrarDesalocacoesPorInativacao(
         ativo: true,
       },
       dados_novos: { alocacao_id: a.id, ramal_id: a.ramal_id, colaborador_id: colaboradorId, colaborador_nome: colaboradorNome, data_fim: agora, ativo: false },
-      usuario_id: user.usuario_id,
-      usuario_nome: user.usuario_nome,
+      ...user,
     })),
   ])
 
@@ -618,8 +642,7 @@ async function registrarDesalocacoesPorInativacao(
     descricao: `${labelsDesalocados.length} alocação${labelsDesalocados.length > 1 ? 'ões' : ''} desalocada${labelsDesalocados.length > 1 ? 's' : ''}: ${labelsDesalocados.join(', ')}`,
     dados_anteriores: { ativos: labelsDesalocados },
     dados_novos: null,
-    usuario_id: user.usuario_id,
-    usuario_nome: user.usuario_nome,
+    ...user,
   })
 }
 
@@ -728,6 +751,7 @@ export async function aplicarSolicitacaoInventario(
 ) {
   const tipoRecurso = normalizarTipoRecurso(solicitacao.tipo_recurso)
   if (!tipoRecurso) throw new Error('Tipo de recurso inválido')
+  const autoria = autoriaDaAprovacao(solicitacao, reviewer)
 
   const recurso = SOLICITACAO_INVENTARIO_RECURSOS[tipoRecurso]
   const delegate = getResourceDelegate(tipoRecurso)
@@ -790,8 +814,7 @@ export async function aplicarSolicitacaoInventario(
         descricao: 'Monitor desalocado automaticamente para novo vínculo aprovado em pedido',
         dados_anteriores: alocacaoAnterior,
         dados_novos: { ...alocacaoAnterior, ativo: false, data_fim: now, atualizado_em: now },
-        usuario_id: reviewer.usuario_id,
-        usuario_nome: reviewer.usuario_nome,
+        ...autoria,
       })
     }
   } else if (acao === 'CREATE' || acao === 'ALLOCATE') {
@@ -818,7 +841,7 @@ export async function aplicarSolicitacaoInventario(
     resultado = await delegate.update({ where: { id: recursoId }, data: dadosPropostos })
     if (tipoRecurso === 'colaboradores' && dadosPropostos.status === 'Inativo') {
       const colaboradorNome = firstString((anterior as Record<string, unknown> | null)?.nome, resultado?.nome) ?? recursoId
-      await registrarDesalocacoesPorInativacao(recursoId, colaboradorNome, reviewer)
+      await registrarDesalocacoesPorInativacao(recursoId, colaboradorNome, autoria)
     }
     auditAction = recurso.alocacao ? 'EDITAR_ALOCACAO' : 'UPDATE'
   } else if (acao === 'DELETE') {
@@ -860,8 +883,7 @@ export async function aplicarSolicitacaoInventario(
         : `Solicitação de inventário aprovada: ${recurso.label}`,
     dados_anteriores: (anterior ?? solicitacao.dados_anteriores ?? null) as Prisma.JsonObject | null,
     dados_novos: (resultado ?? dadosPropostos ?? null) as Prisma.JsonObject | null,
-    usuario_id: reviewer.usuario_id,
-    usuario_nome: reviewer.usuario_nome,
+    ...autoria,
   })
 
   return resultado
