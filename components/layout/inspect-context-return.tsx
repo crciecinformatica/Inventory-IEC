@@ -194,6 +194,39 @@ function useCompactReturn() {
   return compact
 }
 
+/**
+ * Menu lateral do celular aberto e a barra completa ficaria por cima dele:
+ * vira o botão redondo no canto direito (sobre a área escurecida).
+ */
+function useMobileMenuCovered(fullRight: number) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [covered, setCovered] = useState(false)
+  useEffect(() => {
+    const read = () => setMenuOpen(document.documentElement.dataset.inventoryMobileMenu === 'open')
+    read()
+    window.addEventListener('inventory-mobile-menu-toggle', read)
+    return () => window.removeEventListener('inventory-mobile-menu-toggle', read)
+  }, [])
+  useEffect(() => {
+    if (!menuOpen) {
+      setCovered(false)
+      return
+    }
+    const measure = () => {
+      const drawer = document.querySelector<HTMLElement>('[data-mobile-drawer]')
+      if (!drawer) return setCovered(false)
+      // Largura do menu aberto (o elemento pode ainda estar entrando na tela).
+      const drawerRight = drawer.offsetLeft + drawer.offsetWidth
+      const barLeft = window.innerWidth - fullRight - RETURN_CONTROL_WIDTH
+      setCovered(barLeft < drawerRight)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [menuOpen, fullRight])
+  return covered
+}
+
 export function InspectContextReturn() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -207,8 +240,11 @@ export function InspectContextReturn() {
   const narrowScreen = useCompactReturn()
   // Barra completa sempre que couber; botão redondo só quando não cabe na tela
   // ou ao lado do painel lateral aberto.
-  const compact = narrowScreen || positions.sheetTooTight
-  const floatingPosition = compact ? positions.compact : positions.full
+  const menuCovered = useMobileMenuCovered(positions.full.right)
+  const compact = narrowScreen || positions.sheetTooTight || menuCovered
+  const floatingPosition = menuCovered
+    ? { bottom: positions.full.bottom, right: BASE_BOTTOM_OFFSET }
+    : compact ? positions.compact : positions.full
   const avoidingSideSheet = floatingPosition.right > BASE_BOTTOM_OFFSET
 
   useEffect(() => {

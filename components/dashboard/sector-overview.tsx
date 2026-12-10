@@ -182,9 +182,6 @@ export function SectorOverview({
           <p className="text-xs font-semibold uppercase text-slate-400">Overview geral</p>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{title}</h2>
         </div>
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-          <Activity className="h-4 w-4" />
-        </span>
       </div>
 
       {locationScopes.length > 0 && (

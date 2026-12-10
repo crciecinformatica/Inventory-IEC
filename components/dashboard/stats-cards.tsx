@@ -204,7 +204,7 @@ export function StatsCards({ stats }: { stats: Stats }) {
       showProgress: false,
     },
     {
-      label: 'Impressoras ativas',
+      label: 'Impressoras Ativas',
       value: stats.impressoras,
       icon: Printer,
       href: '/impressoras',

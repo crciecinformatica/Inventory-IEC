@@ -153,7 +153,6 @@ export function DashboardSkeleton() {
               <SkeletonBlock className="h-2.5 w-24" />
               <SkeletonBlock className="h-5 w-20" />
             </div>
-            <SkeletonBlock className="h-8 w-8 rounded-lg" />
           </div>
           <SkeletonBlock className="mt-4 h-8 w-full rounded-lg" />
           <div className={cn(innerBox, 'mt-4')}>

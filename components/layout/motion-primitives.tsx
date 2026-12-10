@@ -51,6 +51,7 @@ export function AnimatedSheetFrame({
 
   return (
     <motion.div
+      data-scroll-lock
       className={cn('fixed inset-0', zClassName)}
       initial={disableMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -93,6 +94,7 @@ export function AnimatedDialogFrame({
 
   return (
     <motion.div
+      data-scroll-lock
       className={cn('fixed inset-0 flex items-start justify-center overflow-y-auto overscroll-contain px-4 pb-4 pt-5 sm:pt-8 lg:pt-[5vh]', zClassName)}
       initial={disableMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
