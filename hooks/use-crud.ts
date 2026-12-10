@@ -25,6 +25,9 @@ export function useCrud(entity: string, onSuccess?: () => void) {
   const [saving, setSaving]   = useState(false)
   const [deleting, setDeleting] = useState(false)
   const undoRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Trava síncrona: o estado `saving` só vale no próximo render, então dois cliques
+  // no mesmo frame passariam os dois. A ref barra o segundo envio na hora.
+  const busyRef = useRef(false)
   const confirmSolicitacao = useSolicitacaoInventarioConfirm()
   const perfil = useSolicitacaoInventarioPerfil()
 
@@ -33,6 +36,8 @@ export function useCrud(entity: string, onSuccess?: () => void) {
     data: Record<string, any>,
     opts?: { previousData?: Record<string, any>; label?: string }
   ) {
+    if (busyRef.current) return
+    busyRef.current = true
     setSaving(true)
     try {
       const previous = opts?.previousData ?? null
@@ -102,6 +107,7 @@ export function useCrud(entity: string, onSuccess?: () => void) {
     } catch {
       toast.error('Erro ao atualizar. Tente novamente.')
     } finally {
+      busyRef.current = false
       setSaving(false)
     }
   }
@@ -138,7 +144,9 @@ export function useCrud(entity: string, onSuccess?: () => void) {
     }
   }
 
-  async function remove(id: string) {
+  async function remove(id: string, justificativa?: string) {
+    if (busyRef.current) return
+    busyRef.current = true
     setDeleting(true)
     try {
       if (perfil === 'viewer' && REQUESTABLE_ENTITIES.has(entity)) {
@@ -174,13 +182,22 @@ export function useCrud(entity: string, onSuccess?: () => void) {
         return
       }
 
-      const res = await fetch(`/api/${entity}/${id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error()
-      toast.success('Registro excluído com sucesso!')
+      const res = await fetch(`/api/${entity}/${id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ justificativa }),
+      })
+      if (!res.ok) {
+        let mensagem = ''
+        try { mensagem = (await res.json())?.error ?? '' } catch { /* corpo não é JSON */ }
+        throw new Error(mensagem || 'Erro ao excluir. Tente novamente.')
+      }
+      toast.success('Registro enviado para a lixeira.')
       onSuccess?.()
-    } catch {
-      toast.error('Erro ao excluir. Tente novamente.')
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'Erro ao excluir. Tente novamente.')
     } finally {
+      busyRef.current = false
       setDeleting(false)
     }
   }

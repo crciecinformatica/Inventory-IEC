@@ -298,8 +298,9 @@ export function RamalModal({ ramal, onClose, onRefresh }: Props) {
    {showDeleteConfirm && (
     <ConfirmDialog
      title="Excluir ramal"
-     description={`Excluir ramal ${ramal.numero_ramal}? Esta ação não pode ser desfeita.`}
-     onConfirm={() => remove(ramal.id)}
+     description={`Excluir ramal ${ramal.numero_ramal}? Ele vai para a lixeira (some do inventário, alocações ativas são encerradas) e pode ser restaurado por um administrador.`}
+     onConfirm={reason => remove(ramal.id, reason)}
+     requireReason={isAdmin}
      onCancel={() => setShowDeleteConfirm(false)}
      loading={deleting}
     />

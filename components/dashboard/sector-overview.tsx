@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { toast } from 'sonner'
+import { DonutChart, donutSlots } from '@/components/charts/donut-chart'
 
 export interface SectorOverviewRow {
   id: string
@@ -32,12 +32,6 @@ export interface SectorOverviewRow {
     ramais: number
     racks: number
   }
-  kpi: Array<{
-    label: string
-    total: number
-    available: number
-    unavailable: number
-  }>
 }
 
 export interface LocationOverviewScope {
@@ -79,61 +73,13 @@ const locationColors = [
   '#475569',
 ]
 
-function getSectorColor(seed: string) {
-  let hash = 0
-  for (let index = 0; index < seed.length; index += 1) {
-    hash = (hash * 31 + seed.charCodeAt(index)) % 9973
-  }
-  return chartColors[hash % chartColors.length]
-}
-
-function getDistinctColor(index: number) {
-  const hue = (index * 137.508) % 360
-  return `hsl(${hue.toFixed(1)} 84% 52%)`
-}
-
 function getLocationColor(index: number) {
   return locationColors[index % locationColors.length]
-}
-
-function applyDistinctSectorColors<T extends { nome: string; color?: string }>(items: T[]) {
-  const used = new Set<string>()
-  return items.map((item, index) => {
-    let color = item.color ?? getSectorColor(item.nome)
-    let attempt = index
-    while (used.has(color)) {
-      color = getDistinctColor(attempt)
-      attempt += 1
-    }
-    used.add(color)
-    return { ...item, color }
-  })
 }
 
 function pct(value: number, total: number) {
   if (total <= 0) return 0
   return Math.round((value / total) * 100)
-}
-
-function buildPieGradient(items: Array<{ distribution: number; color: string }>) {
-  let cursor = 0
-  const stops = items.map((item) => {
-    const start = cursor
-    cursor += item.distribution
-    return `${item.color} ${start}% ${cursor}%`
-  })
-
-  return stops.length > 0 ? `conic-gradient(${stops.join(', ')})` : 'conic-gradient(#334155 0% 100%)'
-}
-
-function aggregateKpiSeries(setores: SectorOverviewRow[]) {
-  const firstSeries = setores[0]?.kpi ?? []
-  return firstSeries.map((point, index) => ({
-    label: point.label,
-    total: setores.reduce((sum, setor) => sum + (setor.kpi[index]?.total ?? 0), 0),
-    available: setores.reduce((sum, setor) => sum + (setor.kpi[index]?.available ?? 0), 0),
-    unavailable: setores.reduce((sum, setor) => sum + (setor.kpi[index]?.unavailable ?? 0), 0),
-  }))
 }
 
 export function SectorOverview({
@@ -169,17 +115,12 @@ export function SectorOverview({
   }
   const summary = {
     totalSectors: scopedSetores.length,
-    sectorItems: applyDistinctSectorColors([...scopedSetores]
-      .map((row) => ({
-        ...row,
-        total: row.counts.colaboradores,
-        color: getSectorColor(row.nome),
-      }))
-      .sort((a, b) => b.total - a.total)
+    sectorItems: [...scopedSetores]
+      .sort((a, b) => b.counts.colaboradores - a.counts.colaboradores || a.nome.localeCompare(b.nome, 'pt-BR'))
       .map((row) => ({
         ...row,
         distribution: pct(row.counts.colaboradores, totals.colaboradores),
-      }))),
+      })),
     totals,
   }
 
@@ -188,12 +129,11 @@ export function SectorOverview({
     .filter((row): row is SectorOverviewRow => Boolean(row))
   const hasSectorSelection = selectedSectors.length > 0
   const displayedSectors = summary.sectorItems
-  const pieSectors = hasSectorSelection
-    ? summary.sectorItems.filter(row => selectedSectorIds.includes(row.id))
-    : summary.sectorItems
+  const maxSectorCount = Math.max(0, ...displayedSectors.map(row => row.counts.colaboradores))
+  const donutItems = displayedSectors.map(row => ({ id: row.id, label: row.nome, value: row.counts.colaboradores }))
+  const sectorSlots = donutSlots(donutItems)
 
   const countRows = hasSectorSelection ? selectedSectors : scopedSetores
-  const kpiSeries = hasSectorSelection ? aggregateKpiSeries(selectedSectors) : aggregateKpiSeries(scopedSetores)
   const selectedSectorParam = selectedSectorIds.join(',')
 
   const categories = [
@@ -342,85 +282,73 @@ export function SectorOverview({
         </div>
       )}
 
-      <div className="space-y-3">
-        <KpiChart
-          title={hasSectorSelection ? 'Disponibilidade da seleção' : 'Evolução da disponibilidade'}
-          subtitle={hasSectorSelection ? selectedSectors.map(sector => sector.nome).join(' + ') : selectedLocation ? `${selectedLocation.nome} · ${itemLabel}` : `Todos os ${itemLabel} do inventário`}
-          points={kpiSeries}
-        />
-      </div>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="flex flex-col rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-          <SectionTitle icon={<MapPin className="h-3.5 w-3.5" />} label="Distribuição" />
-          <div className="mt-4 flex flex-1 items-center justify-center">
-            <div
-              className="relative h-44 w-44 rounded-full"
-              style={{ background: buildPieGradient(pieSectors) }}
-              aria-label="Distribuição de itens por setor"
-            >
-              <span className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-white text-center dark:bg-slate-900">
-                <span className="text-xl font-bold text-slate-900 dark:text-white">{pieSectors.length}</span>
-                <span className="text-[10px] font-semibold uppercase text-slate-400">
-                  {hasSectorSelection ? 'selecionados' : itemLabel}
-                </span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+      {/* Rosca + lista no mesmo card: o centro mostra o total (ou a fatia sob o mouse), não
+          "N setores". Até 6 cores; o resto vira "Outros". A barra de cada linha tem a cor da fatia. */}
+      <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <SectionTitle icon={<Users className="h-3.5 w-3.5" />} label={collaboratorLabel} />
-          {displayedSectors.length > 0 ? (
-            <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-              {displayedSectors.map(sector => (
-                (() => {
-                  const selected = selectedSectorIds.includes(sector.id)
-                  return (
+          <span className="text-[11px] text-slate-400">Clique em um setor para filtrar</span>
+        </div>
+        {displayedSectors.length > 0 ? (
+          <div className="mt-3 grid items-center gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
+          <DonutChart
+            items={donutItems}
+            totalLabel="colaboradores"
+            selectedIds={selectedSectorIds}
+            onSelect={id => {
+              const sector = scopedSetores.find(row => row.id === id)
+              if (sector) toggleSectorSelection(sector)
+            }}
+          />
+          <div className="grid gap-x-4 gap-y-1 md:grid-cols-2 xl:grid-cols-3">
+            {displayedSectors.map(sector => {
+              const selected = selectedSectorIds.includes(sector.id)
+              const width = maxSectorCount > 0 ? (sector.counts.colaboradores / maxSectorCount) * 100 : 0
+              return (
                 <button
                   key={sector.id}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => toggleSectorSelection(sector)}
                   className={cn(
-                    'relative w-full rounded-md border bg-white px-3 py-2 text-left dark:bg-slate-900',
-                    selected ? 'border-transparent ring-2' : 'border-transparent',
-                    'transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:hover:bg-blue-950/20'
+                    'group w-full rounded-md px-2 py-1.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
+                    selected
+                      ? 'bg-blue-50 ring-1 ring-blue-500/60 dark:bg-blue-950/30'
+                      : hasSectorSelection
+                        ? 'opacity-60 hover:bg-white hover:opacity-100 dark:hover:bg-slate-900'
+                        : 'hover:bg-white dark:hover:bg-slate-900'
                   )}
-                  style={selected ? { '--tw-ring-color': sector.color } as React.CSSProperties : undefined}
                 >
-                  {selected && (
-                    <span
-                      className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                      style={{ backgroundColor: sector.color }}
-                    >
-                      x
-                    </span>
-                  )}
-                  <span className="mb-1 flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: sector.color }} />
-                      <span className="truncate">{sector.nome}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-300">
-                      <Users className="h-3 w-3" />
-                      {sector.counts.colaboradores}
+                  <span className="flex items-start justify-between gap-3 text-xs">
+                    <span className="min-w-0 break-words font-medium text-slate-700 dark:text-slate-200">{sector.nome}</span>
+                    <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">{sector.counts.colaboradores}</span>
+                      {' · '}{sector.distribution}%
                     </span>
                   </span>
-                  <span className="text-[11px] text-slate-400">{sector.distribution}% dos colaboradores</span>
+                  <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-800">
+                    <span
+                      className={cn('block h-full rounded-full transition-[width] duration-500 ease-out', sectorSlots.get(sector.id)?.bg)}
+                      style={{ width: `${width}%` }}
+                    />
+                  </span>
                 </button>
-                  )
-                })()
-              ))}
-            </div>
-          ) : (
-            <p className="mt-3 text-xs text-slate-400">Sem dados para compor {itemLabel}.</p>
-          )}
-        </div>
+              )
+            })}
+          </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-slate-400">Sem dados para compor {itemLabel}.</p>
+        )}
       </div>
 
+      {/* Sem filtro, este resumo repetia os cards de ativos logo abaixo (com números diferentes,
+          pois só conta itens com setor). Aparece só com setor ou unidade selecionados. */}
+      {(hasSectorSelection || selectedLocation) && (
       <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <SectionTitle icon={<Activity className="h-3.5 w-3.5" />} label={hasSectorSelection ? 'Resumo da seleção' : 'Resumo geral'} />
+          <SectionTitle icon={<Activity className="h-3.5 w-3.5" />} label={hasSectorSelection ? 'Resumo da seleção' : `Resumo · ${selectedLocation?.nome ?? ''}`} />
           {hasSectorSelection && (
             <button
               type="button"
@@ -431,7 +359,7 @@ export function SectorOverview({
             </button>
           )}
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {categories.map(category => {
           const Icon = category.icon
           const share = pct(category.value, category.total)
@@ -439,34 +367,40 @@ export function SectorOverview({
           const canRedirect = category.value > 0
           const pending = pendingHref === href
           const cardClassName = cn(
-            'group rounded-lg bg-white px-3 py-2 transition focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900',
+            'group min-w-0 rounded-lg bg-white px-3 py-2.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900',
             canRedirect
               ? 'hover:bg-blue-50 dark:hover:bg-blue-950/20'
               : 'cursor-not-allowed opacity-55'
           )
+          // Rótulo em cima, número embaixo: "COLABORADORES 148 ↗" não cabe numa linha em card estreito.
+          // A fatia (% do total) só existe com setores selecionados; sem seleção seria sempre 100%.
           const content = (
             <>
-              <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-400">
-                <span className="flex items-center gap-2 font-semibold uppercase">
-                  <span className={cn('flex h-5 w-5 items-center justify-center rounded-md text-white', category.color)}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold uppercase text-slate-400">
+                  <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white', category.color)}>
                     <Icon className="h-3 w-3" />
                   </span>
-                  {category.label}
+                  <span className="truncate">{category.label}</span>
                 </span>
-                <span className="flex items-center gap-1 font-bold tabular-nums text-slate-700 dark:text-slate-200">
-                  {category.value}
-                  {pending
-                    ? <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
-                    : canRedirect && <ArrowUpRight className="h-3 w-3 text-slate-400 transition group-hover:text-blue-500" />
-                  }
-                </span>
+                {pending
+                  ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-500" />
+                  : canRedirect && <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:text-blue-500" />
+                }
               </div>
-              <p className="mb-2 text-[11px] text-slate-400">
-                {share}% do total de {category.label.toLowerCase()}
+              <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-xl font-bold text-slate-900 dark:text-white">
+                {category.value.toLocaleString('pt-BR')}
+                {hasSectorSelection && (
+                  <span className="text-[11px] font-medium text-slate-400">
+                    {share}% de {category.total.toLocaleString('pt-BR')}
+                  </span>
+                )}
               </p>
-              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                <div className={cn('h-full rounded-full', category.color)} style={{ width: `${share}%` }} />
-              </div>
+              {hasSectorSelection && (
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div className="h-full rounded-full bg-blue-500 transition-[width] duration-500 ease-out" style={{ width: `${share}%` }} />
+                </div>
+              )}
             </>
           )
 
@@ -491,235 +425,14 @@ export function SectorOverview({
         })}
         </div>
       </div>
+      )}
     </section>
   )
 }
 
-function notifyFocusChange(selectedIds: string[], setores: SectorOverviewRow[], locationName?: string | null) {
-  const toastId = 'overview-filter-toast'
-  const selected = selectedIds
-    .map(id => setores.find(row => row.id === id))
-    .filter((row): row is SectorOverviewRow => Boolean(row))
-  const title = selected.length === 0
-    ? 'Overview em visão geral'
-    : selected.length === 1
-      ? `Overview focado em ${selected[0].nome}`
-      : `${selected.length} setores na seleção`
-  const detail = selected.length === 0
-    ? locationName
-      ? `Resumo, gráfico e atalhos filtrados por ${locationName}.`
-      : 'Resumo, gráfico e atalhos usando todos os setores.'
-    : 'Resumo, gráfico e atalhos filtrados pela pilha selecionada.'
-  const colors = selected.length > 0
-    ? selected.map(sector => getSectorColor(sector.nome))
-    : ['#3b82f6']
-
-  toast.custom((id) => (
-    <div className="flex w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-950">
-      <span className="flex w-1.5 shrink-0 flex-col">
-        {colors.map((color, index) => (
-          <span
-            key={`${color}-${index}`}
-            className="min-h-1 flex-1"
-            style={{ backgroundColor: color }}
-          />
-        ))}
-      </span>
-      <div className="min-w-0 flex-1 px-3 py-2.5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{detail}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => toast.dismiss(id)}
-            className="rounded-md px-1.5 text-sm text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            aria-label="Fechar notificação"
-          >
-            x
-          </button>
-        </div>
-      </div>
-    </div>
-  ), { id: toastId })
-}
-
-function KpiChart({
-  title,
-  subtitle,
-  points,
-}: {
-  title: string
-  subtitle: string
-  points: Array<{ label: string; total: number; available: number; unavailable: number }>
-}) {
-  const [hoveredPoint, setHoveredPoint] = useState<{
-    point: { label: string; total: number; available: number; unavailable: number }
-    index: number
-  } | null>(null)
-  const width = 760
-  const height = 220
-  const padding = { top: 30, right: 72, bottom: 46, left: 58 }
-  const chartWidth = width - padding.left - padding.right
-  const chartHeight = height - padding.top - padding.bottom
-  const maxValue = Math.max(1, ...points.flatMap(point => [point.total, point.available, point.unavailable]))
-  const step = points.length > 1 ? chartWidth / (points.length - 1) : chartWidth
-  const latest = points[points.length - 1] ?? { total: 0, available: 0, unavailable: 0 }
-  const availability = pct(latest.available, latest.total)
-
-  function x(index: number) {
-    return padding.left + index * step
-  }
-
-  function y(value: number) {
-    return padding.top + chartHeight - (value / maxValue) * chartHeight
-  }
-
-  function linePath(key: 'available' | 'unavailable') {
-    return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(point[key])}`).join(' ')
-  }
-
-  return (
-    <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-      <div className="mb-2 flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between">
-        <div className="min-w-0">
-          <SectionTitle icon={<Activity className="h-3.5 w-3.5" />} label={title} />
-          <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400" title={subtitle}>
-            {subtitle}
-          </p>
-        </div>
-        <div className="grid grid-cols-3 gap-2 text-xs">
-          <ChartStat label="Total" value={latest.total} className="text-blue-200" />
-          <ChartStat label="Disponíveis" value={latest.available} className="text-emerald-300" />
-          <ChartStat label="Ocupação" value={`${pct(latest.unavailable, latest.total)}%`} className="text-fuchsia-300" />
-        </div>
-      </div>
-      <div className="mb-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_180px]">
-        <div className="rounded-md bg-white px-3 py-2 dark:bg-slate-900">
-          <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-medium text-slate-400">
-            <span>Disponibilidade atual</span>
-            <span className="font-bold tabular-nums text-emerald-400">{availability}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-            <div className="h-full rounded-full bg-emerald-400" style={{ width: `${availability}%` }} />
-          </div>
-        </div>
-        <div className="flex items-center justify-between rounded-md bg-white px-3 py-2 text-[11px] text-slate-400 dark:bg-slate-900">
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-blue-200" />Total</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" />Livres</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-fuchsia-500" />Ocupados</span>
-        </div>
-      </div>
-      <div className="relative w-full overflow-hidden rounded-md bg-white dark:bg-slate-900">
-        {hoveredPoint && (
-          <div
-            className="pointer-events-none absolute z-10 min-w-44 -translate-x-1/2 rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-2 text-xs text-slate-100 shadow-xl"
-            style={{
-              left: `${(x(hoveredPoint.index) / width) * 100}%`,
-              top: '12px',
-            }}
-          >
-            <p className="mb-1 font-semibold text-white">{hoveredPoint.point.label}</p>
-            <div className="space-y-0.5 text-slate-300">
-              <p>Total: <span className="font-semibold text-blue-200">{hoveredPoint.point.total}</span></p>
-              <p>Disponíveis: <span className="font-semibold text-emerald-300">{hoveredPoint.point.available}</span></p>
-              <p>Ocupados: <span className="font-semibold text-fuchsia-300">{hoveredPoint.point.unavailable}</span></p>
-            </div>
-          </div>
-        )}
-        <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" role="img" aria-label={title} preserveAspectRatio="xMidYMid meet">
-          {[0, 0.25, 0.5, 0.75, 1].map(mark => {
-            const yPos = padding.top + chartHeight * mark
-            const label = Math.round(maxValue * (1 - mark))
-            return (
-              <g key={mark}>
-                <line
-                  x1={padding.left}
-                  x2={width - padding.right}
-                  y1={yPos}
-                  y2={yPos}
-                  className="stroke-slate-200 dark:stroke-slate-800"
-                  strokeDasharray={mark === 1 ? undefined : '3 8'}
-                />
-                <text x={padding.left - 14} y={yPos + 4} textAnchor="end" className="fill-slate-400 text-[10px]">
-                  {label}
-                </text>
-              </g>
-            )
-          })}
-          {points.map((point, index) => {
-            const barWidth = Math.max(14, Math.min(30, step * 0.36))
-            return (
-              <g key={`${point.label}-${index}`}>
-                <rect
-                  x={x(index) - barWidth / 2}
-                  y={y(point.total)}
-                  width={barWidth}
-                  height={padding.top + chartHeight - y(point.total)}
-                  rx="4"
-                  className="fill-blue-300/80 transition dark:fill-blue-400/30"
-                  onMouseEnter={() => setHoveredPoint({ point, index })}
-                  onMouseLeave={() => setHoveredPoint(null)}
-                />
-                <text x={x(index)} y={Math.max(14, y(point.total) - 8)} textAnchor="middle" className="fill-blue-200 text-[10px] font-semibold">
-                  {point.total > 0 ? point.total : ''}
-                </text>
-                <text x={x(index)} y={height - 16} textAnchor="middle" className="fill-slate-400 text-[10px]">
-                  {point.label}
-                </text>
-              </g>
-            )
-          })}
-          <path d={linePath('available')} fill="none" stroke="#34d399" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          <path d={linePath('unavailable')} fill="none" stroke="#c026d3" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          {points.map((point, index) => (
-            <g key={`dots-${point.label}-${index}`}>
-              <circle
-                cx={x(index)}
-                cy={y(point.available)}
-                r="6"
-                fill="#34d399"
-                stroke="#0f172a"
-                strokeWidth="1.5"
-                vectorEffect="non-scaling-stroke"
-                onMouseEnter={() => setHoveredPoint({ point, index })}
-                onMouseLeave={() => setHoveredPoint(null)}
-              />
-              <circle
-                cx={x(index)}
-                cy={y(point.unavailable)}
-                r="6"
-                fill="#c026d3"
-                stroke="#0f172a"
-                strokeWidth="1.5"
-                vectorEffect="non-scaling-stroke"
-                onMouseEnter={() => setHoveredPoint({ point, index })}
-                onMouseLeave={() => setHoveredPoint(null)}
-              />
-            </g>
-          ))}
-        </svg>
-      </div>
-    </div>
-  )
-}
-
-function ChartStat({
-  label,
-  value,
-  className,
-}: {
-  label: string
-  value: number | string
-  className: string
-}) {
-  return (
-    <div className="rounded-md bg-white px-3 py-2 text-right dark:bg-slate-900">
-      <p className="text-[10px] font-semibold uppercase text-slate-400">{label}</p>
-      <p className={cn('mt-0.5 text-lg font-bold tabular-nums', className)}>{value}</p>
-    </div>
-  )
+function notifyFocusChange(..._args: [string[], SectorOverviewRow[], (string | null)?]) {
+  // Sem notificação: o próprio overview já mostra o que está selecionado.
+  void _args
 }
 
 function SectionTitle({ icon, label }: { icon: React.ReactNode; label: string }) {

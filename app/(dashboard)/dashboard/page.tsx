@@ -8,43 +8,6 @@ import { DashboardMobileSections } from "@/components/dashboard/dashboard-mobile
 
 export const dynamic = "force-dynamic";
 
-type InventoryKpiItem = {
- setor_id: string | null
- localidade_id?: string | null
- created_at: Date | null
- unavailable: boolean
-}
-
-function monthStart(date: Date) {
- return new Date(date.getFullYear(), date.getMonth(), 1)
-}
-
-function monthEnd(date: Date) {
- return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999)
-}
-
-function buildKpiSeries(items: InventoryKpiItem[]) {
- const base = monthStart(new Date())
- const months = Array.from({ length: 6 }, (_, index) => {
-  const date = new Date(base)
-  date.setMonth(base.getMonth() - (5 - index))
-  return date
- })
-
- return months.map(month => {
-  const end = monthEnd(month)
-  const total = items.filter(item => item.created_at && item.created_at <= end).length
-  const unavailable = items.filter(item => item.created_at && item.created_at <= end && item.unavailable).length
-
-  return {
-   label: month.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", "").replace(" de ", "/"),
-   total,
-   available: Math.max(0, total - unavailable),
-   unavailable,
-  }
- })
-}
-
 async function getDashboardData() {
  const colaboradores = await prisma.colaboradores.count({ where: { status: "Ativo" } });
  const maquinas = await prisma.maquinas.count();
@@ -114,15 +77,12 @@ async function getDashboardData() {
   select: {
    setor_id: true,
    localidade_id: true,
-   created_at: true,
-   alocacoes: { where: { ativo: true }, select: { id: true }, take: 1 },
   },
  });
  const notebooksKpi = await prisma.notebooks.findMany({
  select: {
    setor_id: true,
    localidade_id: true,
-   created_at: true,
    emprestado: true,
    emprestado_setor_id: true,
    emprestado_colaborador: { select: { setor_id: true } },
@@ -140,16 +100,12 @@ async function getDashboardData() {
   select: {
    setor_id: true,
    localidade_id: true,
-   created_at: true,
-   alocacoes: { where: { ativo: true }, select: { id: true }, take: 1 },
   },
  });
  const ramaisKpi = await prisma.ramais.findMany({
   select: {
    setor_id: true,
    localidade_id: true,
-   created_at: true,
-   alocacoes: { where: { ativo: true }, select: { id: true }, take: 1 },
   },
  });
  const colaboradoresKpi = await prisma.colaboradores.findMany({
@@ -169,13 +125,6 @@ async function getDashboardData() {
    ?? item.alocacoes[0]?.colaborador?.setor_id
    ?? item.setor_id
  }
-
- const kpiItems: InventoryKpiItem[] = [
-  ...maquinasKpi.map(item => ({ setor_id: item.setor_id, localidade_id: item.localidade_id, created_at: item.created_at, unavailable: item.alocacoes.length > 0 })),
-  ...notebooksKpi.map(item => ({ setor_id: getNotebookSectorId(item), localidade_id: item.localidade_id, created_at: item.created_at, unavailable: item.emprestado || item.alocacoes.length > 0 })),
-  ...aparelhosKpi.map(item => ({ setor_id: item.setor_id, localidade_id: item.localidade_id, created_at: item.created_at, unavailable: item.alocacoes.length > 0 })),
-  ...ramaisKpi.map(item => ({ setor_id: item.setor_id, localidade_id: item.localidade_id, created_at: item.created_at, unavailable: item.alocacoes.length > 0 })),
- ];
 
  const notebookUnavailableIds = new Set([
   ...notebooksAlocadosGroup.map(item => item.notebook_id).filter(Boolean),
@@ -204,7 +153,6 @@ async function getDashboardData() {
    ramais: setor._count.ramais,
    racks: setor._count.racks,
   },
-  kpi: buildKpiSeries(kpiItems.filter(item => item.setor_id === setor.id)),
  }));
  function countByScope<T extends { setor_id: string | null; localidade_id: string | null }>(
   items: T[],
@@ -233,7 +181,6 @@ async function getDashboardData() {
     ramais: localidadeId ? countByScope(ramaisKpi, setor.id, localidadeId) : setor._count.ramais,
     racks: localidadeId ? countByScope(racksKpi, setor.id, localidadeId) : setor._count.racks,
    },
-   kpi: buildKpiSeries(kpiItems.filter(item => item.setor_id === setor.id && (!localidadeId || item.localidade_id === localidadeId))),
   }
  }
 

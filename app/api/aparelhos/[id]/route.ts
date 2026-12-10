@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { excluirLogicamente, lerJustificativa, justificativaObrigatoria } from '@/lib/exclusao-logica'
 import { registrarAuditoria, getAuditSession, descricaoDiff } from '@/lib/audit'
 
 export const runtime = 'nodejs'
@@ -212,6 +213,10 @@ export async function DELETE(
 
   if (denied) return denied
 
+  const justificativa = await lerJustificativa(request)
+
+  if (!justificativa) return justificativaObrigatoria()
+
   const { id } = await params
 
   const { usuario_id, usuario_nome } =
@@ -228,15 +233,9 @@ export async function DELETE(
     )
   }
 
-  // Encerra as alocações ativas antes: a FK é ON DELETE SET NULL e, sem isso,
-  // a alocação ficaria ativa sem dispositivo (quebra a tela do colaborador).
-  await prisma.$transaction([
-    prisma.alocacoes_aparelhos.updateMany({
-      where: { aparelho_id: id, ativo: true },
-      data: { ativo: false, data_fim: new Date() },
-    }),
-    prisma.aparelhos.delete({ where: { id } }),
-  ])
+  // Exclusão lógica (lib/exclusao-logica): encerra alocações ativas e manda para a
+  // lixeira; a linha fica no banco para histórico e restauração.
+  await excluirLogicamente('aparelhos', id, usuario_nome ?? null, justificativa)
 
   const anteriorEnriquecido = await enrichAuditSnapshot(
     anterior as any
@@ -246,7 +245,7 @@ export async function DELETE(
     tabela: 'aparelhos',
     registro_id: id,
     acao: 'DELETE',
-    descricao: `Aparelho "${anterior?.modelo ?? id}" excluído`,
+    descricao: `Aparelho "${anterior?.modelo ?? id}" excluído (lixeira) — Justificativa: ${justificativa}`,
     dados_anteriores: anteriorEnriquecido as any,
     usuario_id,
     usuario_nome,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { excluirLogicamente, lerJustificativa, justificativaObrigatoria } from '@/lib/exclusao-logica'
 import { registrarAuditoria, getAuditSession, descricaoDiff } from '@/lib/audit'
 
 export const runtime = 'nodejs'
@@ -51,7 +52,7 @@ export async function GET(_: Request, { params }: Props) {
             },
           },
         },
-        orderBy: { data_inicio: 'asc' },
+        orderBy: [{ data_inicio: 'asc' }, { created_at: 'asc' }], // empate: quem foi alocado primeiro
       },
       setor_rel: { select: { id: true, nome: true } },
       localidade_rel: { select: { id: true, nome: true } },
@@ -131,26 +132,25 @@ export async function PUT(request: Request, { params }: Props) {
 export async function DELETE(request: Request, { params }: Props) {
   const denied = await requireAdmin()
   if (denied) return denied
+  const justificativa = await lerJustificativa(request)
+  if (!justificativa) return justificativaObrigatoria()
 
   const { id } = await params
   const { usuario_id, usuario_nome } = await getAuditSession()
 
   const anterior = await prisma.maquinas.findUnique({ where: { id } })
-  // Encerra as alocações ativas antes: a FK é ON DELETE SET NULL e, sem isso,
-  // a alocação ficaria ativa sem dispositivo (quebra a tela do colaborador).
-  await prisma.$transaction([
-    prisma.alocacoes_maquinas.updateMany({
-      where: { maquina_id: id, ativo: true },
-      data: { ativo: false, data_fim: new Date() },
-    }),
-    prisma.maquinas.delete({ where: { id } }),
-  ])
+  if (!anterior) {
+    return NextResponse.json({ error: 'Registro não encontrado' }, { status: 404 })
+  }
+  // Exclusão lógica (lib/exclusao-logica): encerra alocações ativas e manda para a
+  // lixeira; a linha fica no banco para histórico e restauração.
+  await excluirLogicamente('maquinas', id, usuario_nome ?? null, justificativa)
 
   const anteriorEnriquecido = await enrichAuditSnapshot(anterior as any)
 
   await registrarAuditoria({
     tabela: 'maquinas', registro_id: id, acao: 'DELETE',
-    descricao: `Máquina "${anterior?.nome_host ?? id}" excluída`,
+    descricao: `Máquina "${anterior?.nome_host ?? id}" excluída (lixeira) — Justificativa: ${justificativa}`,
     dados_anteriores: anteriorEnriquecido as any,
     usuario_id, usuario_nome,
   })

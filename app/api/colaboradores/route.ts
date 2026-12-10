@@ -7,6 +7,7 @@ import { withLocalidadePadrao } from '@/lib/localidades'
 import { withoutLegacyVirtualFields } from '@/lib/payload'
 import { status_colaborador, type Prisma } from '@prisma/client'
 import { paginarPorRelevancia } from '@/lib/busca-relevancia'
+import { idsMatchingSearch } from '@/lib/text-search'
 
 export const runtime = 'nodejs'
 
@@ -85,37 +86,19 @@ export async function GET(request: Request) {
     const AND: Prisma.colaboradoresWhereInput[] =
       []
 
+    // Filtro sem exigir acento/pontuação e com palavras em qualquer ordem
+    // (lib/text-search): "joao", "soares joao", "comunicacao". A ordem por
+    // relevância continua com paginarPorRelevancia (lib/busca-relevancia).
     if (search) {
-      const codigo = parseInt(search, 10)
-
+      const candidates = await prisma.colaboradores.findMany({
+        select: {
+          id: true, nome: true, codigo: true,
+          setor_rel: { select: { nome: true } },
+          localidade_rel: { select: { nome: true } },
+        },
+      })
       AND.push({
-        OR: [
-          {
-            nome: {
-              contains: search,
-              mode: 'insensitive',
-            },
-          },
-          {
-            setor_rel: {
-              nome: {
-                contains: search,
-                mode: 'insensitive',
-              },
-            },
-          },
-          {
-            localidade_rel: {
-              nome: {
-                contains: search,
-                mode: 'insensitive',
-              },
-            },
-          },
-          ...(!isNaN(codigo)
-            ? [{ codigo }]
-            : []),
-        ],
+        id: { in: idsMatchingSearch(candidates, c => [c.nome, c.codigo, c.setor_rel?.nome, c.localidade_rel?.nome], search) },
       })
     }
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
 import { paginarPorRelevancia } from '@/lib/busca-relevancia'
@@ -35,16 +36,21 @@ export async function GET(request: Request) {
 
     const AND: any[] = []
 
+    // Busca sem exigir acento/pontuação, palavras em qualquer ordem (lib/text-search).
     if (search) {
+      const candidates = await prisma.racks.findMany({
+        select: {
+          id: true, nome_switch: true, marca_switch: true, localizacao: true, numero_patrimonio: true,
+          setor_rel: { select: { nome: true } },
+          localidade_rel: { select: { nome: true } },
+        },
+      })
       AND.push({
-        OR: [
-          { nome_switch:    { contains: search, mode: 'insensitive' } },
-          { marca_switch:   { contains: search, mode: 'insensitive' } },
-          { localizacao:    { contains: search, mode: 'insensitive' } },
-          { numero_patrimonio: { contains: search, mode: 'insensitive' } },
-          { setor_rel: { nome: { contains: search, mode: 'insensitive' } } },
-          { localidade_rel: { nome: { contains: search, mode: 'insensitive' } } },
-        ],
+        id: {
+          in: idsMatchingSearch(candidates, r => [
+            r.nome_switch, r.marca_switch, r.localizacao, r.numero_patrimonio, r.setor_rel?.nome, r.localidade_rel?.nome,
+          ], search),
+        },
       })
     }
 

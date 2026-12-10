@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { excluirLogicamente, lerJustificativa, justificativaObrigatoria } from '@/lib/exclusao-logica'
 import { registrarAuditoria, getAuditSession, descricaoDiff } from '@/lib/audit'
 
 export const runtime = 'nodejs'
@@ -113,18 +114,25 @@ export async function DELETE(request: Request, { params }: Props) {
   try {
     const denied = await requireAdmin()
     if (denied) return denied
+    const justificativa = await lerJustificativa(request)
+    if (!justificativa) return justificativaObrigatoria()
 
     const { id } = await params
     const { usuario_id, usuario_nome } = await getAuditSession()
 
     const anterior = await prisma.racks.findUnique({ where: { id } })
-    await prisma.racks.delete({ where: { id } })
+    if (!anterior) {
+      return NextResponse.json({ error: 'Registro não encontrado' }, { status: 404 })
+    }
+    // Exclusão lógica (lib/exclusao-logica): encerra alocações ativas e manda para a
+    // lixeira; a linha fica no banco para histórico e restauração.
+    await excluirLogicamente('racks', id, usuario_nome ?? null, justificativa)
 
     const anteriorEnriquecido = await enrichAuditSnapshot(anterior as any)
 
     await registrarAuditoria({
       tabela: 'racks', registro_id: id, acao: 'DELETE',
-      descricao: `Rack "${anterior?.nome_switch ?? id}" excluído`,
+      descricao: `Rack "${anterior?.nome_switch ?? id}" excluído (lixeira) — Justificativa: ${justificativa}`,
       dados_anteriores: anteriorEnriquecido as any,
       usuario_id, usuario_nome,
     })

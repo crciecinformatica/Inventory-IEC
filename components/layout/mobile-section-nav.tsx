@@ -64,6 +64,7 @@ export function MobileSectionNav<T extends string>({
 
   return (
     <nav
+      data-floating-bottom-bar
       aria-label={ariaLabel}
       aria-hidden={platformMenuOpen}
       className={`fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/92 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2 shadow-2xl shadow-slate-950/15 backdrop-blur-xl transition duration-200 dark:border-slate-800 dark:bg-slate-950/92 lg:hidden ${

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
-import { authOptions, isPrivilegedProfile } from '@/lib/auth'
+import { authOptions, esquecerUsuarioSessao, isPrivilegedProfile } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { descricaoDiff, getAuditSession, registrarAuditoria } from '@/lib/audit'
@@ -71,6 +71,7 @@ export async function PUT(request: Request, { params }: Props) {
       created_at: true,
     },
   })
+  esquecerUsuarioSessao(anterior.email, usuario.email)
   const { usuario_id, usuario_nome } = await getAuditSession()
   await registrarAuditoria({
     tabela: 'usuarios',
@@ -103,6 +104,7 @@ export async function DELETE(_: Request, { params }: Props) {
     data: { ativo: false },
     select: { id: true, nome: true, codigo_pessoa: true, email: true, perfil: true, ativo: true, created_at: true },
   })
+  esquecerUsuarioSessao(anterior.email)
   const { usuario_id, usuario_nome } = await getAuditSession()
   await registrarAuditoria({
     tabela: 'usuarios',

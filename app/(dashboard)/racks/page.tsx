@@ -2,7 +2,7 @@
 
 import { usePermission } from "@/hooks/use-permission";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AnimatePresence } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
@@ -26,8 +26,10 @@ import { LocalidadeSelect } from "@/components/modals/localidade-select";
 import { Search, Plus } from "lucide-react";
 import { useInspectNavigation } from "@/hooks/use-inspect-navigation";
 
-import type { Rack, PaginatedResponse } from "@/types";
+import type { Rack } from "@/types";
 import { UltimaRevisaoButton } from "@/components/checklists/ultima-revisao-popup";
+import { useDebounce } from "@/hooks/use-debounce";
+import { useApiList } from "@/hooks/use-api-list";
 
 type ActiveOverviewFilter = OverviewFilter & {
   key: string;
@@ -39,16 +41,9 @@ export default function RacksPage() {
   const searchParams = useSearchParams();
   const inspectId = searchParams.get("inspect");
 
-  const [data, setData] = useState<Rack[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
-  const [overviewData, setOverviewData] = useState<Rack[]>([]);
-  const [overviewTotal, setOverviewTotal] = useState(0);
-  const [overviewLoading, setOverviewLoading] = useState(true);
 
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
 
   const [overviewFilterLoading, setOverviewFilterLoading] =
     useState(false);
@@ -61,9 +56,10 @@ export default function RacksPage() {
   const { openInspect, closeInspect } =
     useInspectNavigation<Rack>(setSelected);
   const [showCriar, setShowCriar] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
 
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearch] = useState("");
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300);
   const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(
     searchParams.get("setor_id"),
   );
@@ -76,11 +72,47 @@ export default function RacksPage() {
   const [sort, setSort] = useState("nome_switch");
   const [dir, setDir] = useState<"asc" | "desc">("asc");
 
-  const cancelledRef = useRef(false);
+
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "20",
+      sort,
+      dir,
+    });
+    if (search) params.set("search", search);
+    if (setorIdFiltro) params.set("setor_id", setorIdFiltro);
+    if (localidadeIdFiltro) params.set("localidade_id", localidadeIdFiltro);
+
+    return `/api/racks?${params}`;
+  }, [page, search, setorIdFiltro, localidadeIdFiltro, sort, dir]);
+  const { data, total, totalPages, loading, mutate: mutateList } =
+    useApiList<Rack>(listUrl);
+
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: "10000",
+      sort: "nome_switch",
+      dir: "asc",
+    });
+    if (localidadeIdFiltro) params.set("localidade_id", localidadeIdFiltro);
+    return `/api/racks?${params}`;
+  }, [localidadeIdFiltro]);
+  const {
+    data: overviewData,
+    total: overviewTotal,
+    loading: overviewLoading,
+    mutate: mutateOverview,
+  } = useApiList<Rack>(overviewUrl);
 
   function refresh() {
-    setRefreshKey((k) => k + 1);
+    void mutateList();
+    void mutateOverview();
   }
+
   const forumResumo = useForumVinculosResumo("racks", data.map(item => item.id));
 
   const columns = useMemo<ColumnDef<Rack, unknown>[]>(
@@ -178,113 +210,7 @@ export default function RacksPage() {
     [forumResumo],
   );
 
-  useEffect(() => {
-    cancelledRef.current = false;
-    setLoading(true);
 
-    async function fetchData() {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "20",
-        sort,
-        dir,
-      });
-
-      if (search) params.set("search", search);
-
-      if (setorIdFiltro) {
-        params.set("setor_id", setorIdFiltro);
-      }
-
-      if (localidadeIdFiltro) {
-        params.set("localidade_id", localidadeIdFiltro);
-      }
-
-      try {
-        const res = await fetch(`/api/racks?${params}`);
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const json: PaginatedResponse<Rack> =
-          await res.json();
-
-        if (!cancelledRef.current) {
-          setData(json.data);
-          setTotal(json.total);
-          setTotalPages(json.totalPages);
-        }
-      } catch (err) {
-        console.error("[racks page]", err);
-      } finally {
-        if (!cancelledRef.current) {
-          setLoading(false);
-        }
-      }
-    }
-
-    fetchData();
-
-    return () => {
-      cancelledRef.current = true;
-    };
-  }, [
-    page,
-    search,
-    setorIdFiltro,
-    localidadeIdFiltro,
-    sort,
-    dir,
-    refreshKey,
-  ]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    setOverviewLoading(true);
-
-    async function fetchOverview() {
-      const params = new URLSearchParams({
-        page: "1",
-        limit: "10000",
-        sort: "nome_switch",
-        dir: "asc",
-      });
-
-      if (localidadeIdFiltro) {
-        params.set("localidade_id", localidadeIdFiltro);
-      }
-
-      try {
-        const res = await fetch(`/api/racks?${params}`);
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const json: PaginatedResponse<Rack> =
-          await res.json();
-
-        if (!cancelled) {
-          setOverviewData(json.data);
-          setOverviewTotal(json.total);
-        }
-      } catch (err) {
-        console.error("[racks overview]", err);
-      } finally {
-        if (!cancelled) {
-          setOverviewLoading(false);
-        }
-      }
-    }
-
-    fetchOverview();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey, localidadeIdFiltro]);
 
   useEffect(() => {
     if (!inspectId) return;
@@ -461,7 +387,7 @@ export default function RacksPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
 
         <input
-          value={search}
+          value={searchInput}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -541,6 +467,7 @@ export default function RacksPage() {
         <RackOverviewPanel
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
           activeFilters={activeOverviewFilters}
           isLoading={overviewLoading}
           onFilter={applyOverviewFilter}

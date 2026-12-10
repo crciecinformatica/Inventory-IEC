@@ -211,8 +211,9 @@ export function ImpressoraModal({ impressora, onClose, onRefresh }: Props) {
       {showDeleteConfirm && (
         <ConfirmDialog
           title="Excluir impressora"
-          description={`Excluir "${impressora.nome_host}"? Esta ação não pode ser desfeita.`}
-          onConfirm={() => remove(impressora.id)}
+          description={`Excluir "${impressora.nome_host}"? Ele vai para a lixeira (some do inventário, alocações ativas são encerradas) e pode ser restaurado por um administrador.`}
+          onConfirm={reason => remove(impressora.id, reason)}
+     requireReason={isAdmin}
           onCancel={() => setShowDeleteConfirm(false)}
           loading={deleting}
         />

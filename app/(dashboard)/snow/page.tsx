@@ -1244,9 +1244,9 @@ export default function SnowPage() {
             <motion.div
               key="solicitacoes"
               className="min-w-0"
-              initial={reduceMotion ? false : { opacity: 0, y: 10, filter: 'blur(2px)' }}
-              animate={reduceMotion ? undefined : { opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -8, filter: 'blur(2px)' }}
+              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             >
               <DataTable
@@ -1264,9 +1264,9 @@ export default function SnowPage() {
           <motion.section
             key="maquinas"
             className="rounded-lg border border-slate-100 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
-            initial={reduceMotion ? false : { opacity: 0, y: 10, filter: 'blur(2px)' }}
-            animate={reduceMotion ? undefined : { opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -8, filter: 'blur(2px)' }}
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="mb-3 flex items-center justify-between gap-3 px-1">

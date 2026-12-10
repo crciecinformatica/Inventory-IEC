@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 
 export const runtime = 'nodejs'
@@ -24,21 +25,20 @@ export async function GET(request: Request) {
 
     const where: any = {}
     
-    if (search) {
-      where.OR = [
-        {
-          identificador_dispositivo: {
-            contains: search,
-            mode: 'insensitive',
-          },
+    // Busca sem exigir acento/pontuação, palavras em qualquer ordem (lib/text-search).
+    // Antes filtrava por "descricao", coluna que não existe: a busca desta tela quebrava.
+    if (search.trim()) {
+      const candidates = await prisma.movimentacoes.findMany({
+        select: {
+          id: true, identificador_dispositivo: true, observacao: true, setor: true, tecnico_responsavel: true,
+          colaborador: { select: { nome: true } },
         },
-        {
-          descricao: {
-            contains: search,
-            mode: 'insensitive',
-          },
-        },
-      ]
+      })
+      where.id = {
+        in: idsMatchingSearch(candidates, m => [
+          m.identificador_dispositivo, m.observacao, m.setor, m.tecnico_responsavel, m.colaborador?.nome,
+        ], search),
+      }
     }
 
     if (tipoDispositivoRaw !== '') {

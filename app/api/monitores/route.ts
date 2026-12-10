@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { delegate } from '@/lib/checklists-validacao'
 import { getAuditSession, registrarAuditoria } from '@/lib/audit'
 import { paginarPorRelevancia } from '@/lib/busca-relevancia'
+import { idsMatchingSearch } from '@/lib/text-search'
 
 export const runtime = 'nodejs'
 
@@ -23,18 +24,34 @@ export async function GET(request: Request) {
   const dir = searchParams.get('dir') === 'asc' ? 'asc' : 'desc'
   const orderField = ['patrimonio', 'marca', 'modelo', 'status', 'criado_em', 'checklist_revisado_em'].includes(sort) ? sort : 'criado_em'
   const where: Record<string, any> = { AND: [] }
+  // Filtro sem exigir acento/pontuação, palavras em qualquer ordem (lib/text-search).
+  // A ordem por relevância continua com paginarPorRelevancia (lib/busca-relevancia).
   if (search) {
+    type MonitorCandidate = {
+      id: string
+      codigo_interno: string | null
+      patrimonio: string | null
+      serial: string | null
+      marca: string | null
+      modelo: string | null
+      alocacoes: Array<{ maquina: { nome_host: string | null; patrimonio_cpu: string | null; endereco_ip: string | null } | null }>
+    }
+    const candidates: MonitorCandidate[] = await delegate('monitores').findMany({
+      select: {
+        id: true, codigo_interno: true, patrimonio: true, serial: true, marca: true, modelo: true,
+        alocacoes: {
+          where: { ativo: true },
+          select: { maquina: { select: { nome_host: true, patrimonio_cpu: true, endereco_ip: true } } },
+        },
+      },
+    })
     where.AND.push({
-      OR: [
-        { codigo_interno: { contains: search, mode: 'insensitive' } },
-        { patrimonio: { contains: search, mode: 'insensitive' } },
-        { serial: { contains: search, mode: 'insensitive' } },
-        { marca: { contains: search, mode: 'insensitive' } },
-        { modelo: { contains: search, mode: 'insensitive' } },
-        { alocacoes: { some: { ativo: true, maquina: { nome_host: { contains: search, mode: 'insensitive' } } } } },
-        { alocacoes: { some: { ativo: true, maquina: { patrimonio_cpu: { contains: search, mode: 'insensitive' } } } } },
-        { alocacoes: { some: { ativo: true, maquina: { endereco_ip: { contains: search, mode: 'insensitive' } } } } },
-      ],
+      id: {
+        in: idsMatchingSearch(candidates, m => [
+          m.codigo_interno, m.patrimonio, m.serial, m.marca, m.modelo,
+          ...m.alocacoes.flatMap(a => [a.maquina?.nome_host, a.maquina?.patrimonio_cpu, a.maquina?.endereco_ip]),
+        ], search),
+      },
     })
   }
   if (setorId) {

@@ -4,15 +4,44 @@
 
 :root {
   --crc-sonner-bottom: 20px;
-  --crc-scrollbar-track: rgba(226, 232, 240, 0.72);
-  --crc-scrollbar-thumb: rgba(100, 116, 139, 0.58);
-  --crc-scrollbar-thumb-hover: rgba(71, 85, 105, 0.78);
+  --crc-scrollbar-track: transparent;
+  --crc-scrollbar-thumb: rgba(100, 116, 139, 0.45);
+  --crc-scrollbar-thumb-hover: rgba(8, 145, 178, 0.75);
+  color-scheme: light;
 }
 
 .dark {
-  --crc-scrollbar-track: rgba(15, 23, 42, 0.72);
-  --crc-scrollbar-thumb: rgba(71, 85, 105, 0.86);
-  --crc-scrollbar-thumb-hover: rgba(125, 149, 180, 0.96);
+  --crc-scrollbar-track: transparent;
+  --crc-scrollbar-thumb: rgba(71, 85, 105, 0.7);
+  --crc-scrollbar-thumb-hover: rgba(14, 116, 144, 0.95);
+  color-scheme: dark;
+}
+
+/* Barras de rolagem da interface toda (página, sidebar, modais, menus, tabelas):
+   trilho transparente, alça fina e arredondada em slate, nos tons do tema. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--crc-scrollbar-thumb) var(--crc-scrollbar-track);
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--crc-scrollbar-track); }
+::-webkit-scrollbar-thumb {
+  background-color: var(--crc-scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--crc-scrollbar-thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* Botão "Voltar" flutuante (components/layout/inspect-context-return.tsx): espaço
+   extra no fim da página e do painel lateral, para ele nunca cobrir conteúdo. */
+html[data-crc-return] main::after,
+html[data-crc-return] [data-animated-sheet-frame] .overflow-y-auto::after {
+  content: '';
+  display: block;
+  height: var(--crc-return-reserve, 0px);
+  flex-shrink: 0;
 }
 
 [data-sonner-toaster][data-y-position="bottom"][data-x-position="right"] {
@@ -62,4 +91,18 @@
   .crc-scrollbar::-webkit-scrollbar-corner {
     background: transparent;
   }
+}
+
+/* Entrada do X de seleção dos cards do overview. */
+@keyframes crc-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+.crc-pop { animation: crc-pop 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) { .crc-pop { animation: none; } }
+
+/* Barra de progresso fina da DataTable enquanto recarrega (components/tables/data-table.tsx). */
+@keyframes crc-table-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }

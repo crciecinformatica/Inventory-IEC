@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Monitor,
   Laptop,
@@ -14,6 +15,9 @@ import {
   PackageOpen,
   Wifi,
   ListTree,
+  Copy,
+  Check,
+  KeyRound,
 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { AdicionarAlocacaoForm } from '@/components/modals/adicionar-alocacao-form'
@@ -29,6 +33,7 @@ interface AlocacaoItem {
   tipo_uso?: number | null
   motivo_alocacao?: string | null
   whatsapp?: boolean | null
+  setor_nome?: string | null
 }
 
 interface AlocacoesData {
@@ -158,18 +163,210 @@ function getCategoryLabel(value: AlocacaoItemData['categoria']) {
   return ''
 }
 
+type PreviewRow = { label: string; value: string; secret?: boolean }
+
+function texto(value: unknown) {
+  return value == null || value === '' ? '' : String(value)
+}
+
+/** Informações rápidas de cada dispositivo, mostradas no hover do resumo. */
+function getPreviewRows(tipo: keyof typeof TIPO_CONFIG, aloc: AlocacaoItem): PreviewRow[] {
+  const item = aloc.item
+  const setor = texto(item.setor_nome) || texto(aloc.setor_nome)
+  const rows: PreviewRow[] = (() => {
+    switch (tipo) {
+      case 'maquinas':
+        return [
+          { label: 'IP', value: texto(item.endereco_ip) },
+          { label: 'Patrimônio', value: texto(item.patrimonio_cpu) },
+          { label: 'Modelo', value: [item.fabricante, item.modelo].filter(Boolean).join(' ') },
+          { label: 'Processador', value: texto(item.processador) },
+          { label: 'Memória', value: texto(item.memoria_ram) },
+          { label: 'Disco', value: texto(item.armazenamento) },
+        ]
+      case 'notebooks':
+        return [
+          { label: 'Patrimônio', value: texto(item.numero_patrimonio) },
+          { label: 'Modelo', value: [item.fabricante, item.modelo].filter(Boolean).join(' ') },
+          { label: 'Processador', value: texto(item.processador) },
+          { label: 'Memória', value: texto(item.memoria) },
+          { label: 'Disco', value: texto(item.armazenamento) },
+        ]
+      case 'aparelhos':
+        return [
+          { label: 'Tipo', value: texto(item.tipo) },
+          { label: 'IP', value: texto(item.endereco_ip) },
+          { label: 'MAC', value: texto(item.endereco_mac) },
+          { label: 'Chip', value: item.chip === true ? 'Sim' : item.chip === false ? 'Não' : '' },
+        ]
+      case 'ramais':
+        return [
+          { label: 'Senha', value: texto(item.senha_acesso), secret: true },
+          { label: 'Prefixo', value: texto(item.prefixo_telefonico) },
+          { label: 'Disponib.', value: texto(item.disponibilidade) },
+          { label: 'Fila', value: item.fila === true ? 'Sim' : item.fila === false ? 'Não' : '' },
+          { label: 'WhatsApp', value: aloc.whatsapp ? 'Sim' : '' },
+        ]
+    }
+  })()
+  return [
+    ...rows,
+    { label: 'Setor', value: setor },
+    { label: 'Desde', value: aloc.data_inicio ? formatDate(aloc.data_inicio) : '' },
+  ].filter(row => row.value)
+}
+
+function CopyValue({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={async event => {
+        event.stopPropagation()
+        try {
+          await navigator.clipboard.writeText(value)
+          setCopied(true)
+          window.setTimeout(() => setCopied(false), 1200)
+        } catch { /* sem permissão de área de transferência */ }
+      }}
+      title="Copiar"
+      aria-label="Copiar senha"
+      className="-my-0.5 rounded p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+    >
+      {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+    </button>
+  )
+}
+
+const PREVIEW_GAP = 6
+const VIEWPORT_MARGIN = 12
+
+/**
+ * Cartão de detalhes do resumo. Vai para um portal no <body> com posição fixa:
+ * assim não é cortado pelo painel rolável; abre abaixo do card e vira para cima
+ * quando falta espaço, sempre dentro da tela.
+ */
+function SummaryPreview({
+  tipo,
+  itens,
+  anchorRef,
+  onPointerEnter,
+  onPointerLeave,
+}: {
+  tipo: keyof typeof TIPO_CONFIG
+  itens: AlocacaoItem[]
+  anchorRef: RefObject<HTMLDivElement | null>
+  onPointerEnter: () => void
+  onPointerLeave: () => void
+}) {
+  const cfg = TIPO_CONFIG[tipo]
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+
+  useLayoutEffect(() => {
+    function place() {
+      const anchor = anchorRef.current?.getBoundingClientRect()
+      const box = ref.current?.getBoundingClientRect()
+      if (!anchor || !box) return
+      const below = anchor.bottom + PREVIEW_GAP
+      const fitsBelow = below + box.height <= window.innerHeight - VIEWPORT_MARGIN
+      const above = anchor.top - PREVIEW_GAP - box.height
+      const top = fitsBelow || above < VIEWPORT_MARGIN
+        ? Math.min(below, window.innerHeight - VIEWPORT_MARGIN - box.height)
+        : above
+      const left = Math.min(
+        Math.max(VIEWPORT_MARGIN, anchor.left),
+        window.innerWidth - VIEWPORT_MARGIN - box.width,
+      )
+      setPos({ top: Math.max(VIEWPORT_MARGIN, top), left })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [anchorRef])
+
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
+      className={`fixed z-[70] w-max min-w-44 max-w-[min(18rem,calc(100vw-1.5rem))] transition-opacity duration-150 ${pos ? 'opacity-100' : 'opacity-0'}`}
+    >
+      <div className="max-h-[min(20rem,calc(100vh-2rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        {itens.map((aloc, index) => {
+          const rows = getPreviewRows(tipo, aloc)
+          return (
+            <div key={aloc.alocacao_id} className={index > 0 ? 'mt-2 border-t border-slate-100 pt-2 dark:border-slate-800' : ''}>
+              <div className="mb-1 flex items-center gap-1.5 px-1">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.accent}`} />
+                <p className="break-words text-xs font-semibold text-slate-900 [overflow-wrap:anywhere] dark:text-white">{getItemLabel(tipo, aloc.item)}</p>
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 px-1 text-[11px] leading-4">
+                {rows.map(row => (
+                  <div key={row.label} className="contents">
+                    <dt className="flex h-4 items-center gap-1 whitespace-nowrap text-slate-400 dark:text-slate-500">
+                      {row.secret && <KeyRound className="h-3 w-3" />}
+                      {row.label}
+                    </dt>
+                    <dd className={`flex min-w-0 items-start gap-1 text-slate-700 dark:text-slate-200 ${row.secret ? 'font-mono font-semibold' : ''}`}>
+                      <span className="break-words [overflow-wrap:anywhere]">{row.value}</span>
+                      {row.secret && <CopyValue value={row.value} />}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )
+        })}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 function SummaryTile({
   tipo,
   count,
+  itens = [],
 }: {
   tipo: keyof typeof TIPO_CONFIG
   count: number
+  itens?: AlocacaoItem[]
 }) {
   const cfg = TIPO_CONFIG[tipo]
   const Icon = cfg.icon
+  const hasPreview = itens.length > 0
+  const anchorRef = useRef<HTMLDivElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const closeTimer = useRef<number | null>(null)
+  const show = () => {
+    if (closeTimer.current) window.clearTimeout(closeTimer.current)
+    setOpen(true)
+  }
+  // Pequeno atraso para dar tempo de levar o mouse até o cartão (ex.: copiar a senha).
+  const hide = () => {
+    if (closeTimer.current) window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => setOpen(false), 120)
+  }
+  useEffect(() => () => { if (closeTimer.current) window.clearTimeout(closeTimer.current) }, [])
 
   return (
-    <div className={`rounded-lg border ${cfg.border} ${cfg.bg} px-3 py-2`}>
+    <div
+      ref={anchorRef}
+      onPointerEnter={hasPreview ? show : undefined}
+      onPointerLeave={hasPreview ? hide : undefined}
+      onFocus={hasPreview ? show : undefined}
+      onBlur={hasPreview ? hide : undefined}
+      className={`relative rounded-lg border ${cfg.border} ${cfg.bg} px-3 py-2 ${hasPreview ? 'cursor-default outline-none transition hover:shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500/40' : ''}`}
+      tabIndex={hasPreview ? 0 : undefined}
+      aria-label={hasPreview ? `${cfg.label}: ${count}. Passe o mouse para ver detalhes.` : undefined}
+    >
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-md bg-white/80 dark:bg-slate-900/80 flex items-center justify-center shadow-sm">
           <Icon className={`w-3.5 h-3.5 ${cfg.color}`} />
@@ -181,6 +378,9 @@ function SummaryTile({
           </p>
         </div>
       </div>
+      {hasPreview && open && (
+        <SummaryPreview tipo={tipo} itens={itens} anchorRef={anchorRef} onPointerEnter={show} onPointerLeave={hide} />
+      )}
     </div>
   )
 }
@@ -403,7 +603,7 @@ export function ColaboradorAlocacoes({
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
         {(['maquinas', 'notebooks', 'aparelhos', 'ramais'] as const).map(tipo => (
-          <SummaryTile key={tipo} tipo={tipo} count={data![tipo].length} />
+          <SummaryTile key={tipo} tipo={tipo} count={data![tipo].length} itens={data![tipo]} />
         ))}
       </div>
 

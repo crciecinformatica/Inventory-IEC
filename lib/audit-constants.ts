@@ -22,6 +22,7 @@ export const ACAO_COLORS: Record<string, string> = {
   APROVAR:         'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   REJEITAR:        'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
   RECUSAR:         'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+  RESTAURAR:       'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
 }
 
 export const ACAO_LABELS: Record<string, string> = {
@@ -34,6 +35,7 @@ export const ACAO_LABELS: Record<string, string> = {
   APROVAR:         'Aprovação',
   REJEITAR:        'Rejeição',
   RECUSAR:         'Recusa',
+  RESTAURAR:       'Restauração',
 }
 
 export const TABELAS_OPCOES = [

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { ordenarPorRelevancia } from '@/lib/busca-relevancia'
+import { idsMatchingSearch, type SearchableValue } from '@/lib/text-search'
 
 export const runtime = 'nodejs'
 
@@ -10,6 +11,11 @@ export const runtime = 'nodejs'
 const MAX_RESULTADOS = 25
 /** Candidatos lidos do banco antes de ranquear por relevância. */
 const CANDIDATOS = 300
+
+/** Filtro sem exigir acento/pontuação, palavras em qualquer ordem (lib/text-search). */
+async function tolerantMatch<T extends { id: string }>(rows: Promise<T[]>, fields: (row: T) => SearchableValue[], query: string) {
+  return { id: { in: idsMatchingSearch(await rows, fields, query) } }
+}
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions)
@@ -27,13 +33,7 @@ export async function GET(request: Request) {
     switch (tipo) {
       case 'maquinas': {
         const items = await prisma.maquinas.findMany({
-          where: {
-            OR: [
-              { nome_host:    { contains: query, mode: 'insensitive' } },
-              { identificador:{ contains: query, mode: 'insensitive' } },
-              { endereco_ip:  { contains: query, mode: 'insensitive' } },
-            ],
-          },
+          where: await tolerantMatch(prisma.maquinas.findMany({ select: { id: true, nome_host: true, identificador: true, endereco_ip: true } }), r => [r.nome_host, r.identificador, r.endereco_ip], query),
           select: { id: true, nome_host: true, identificador: true, endereco_ip: true, fabricante: true, modelo: true, setor_rel: { select: { nome: true } } },
           take: CANDIDATOS,
         })
@@ -51,13 +51,7 @@ export async function GET(request: Request) {
 
       case 'notebooks': {
         const items = await prisma.notebooks.findMany({
-          where: {
-            OR: [
-              { modelo:           { contains: query, mode: 'insensitive' } },
-              { numero_patrimonio:{ contains: query, mode: 'insensitive' } },
-              { fabricante:       { contains: query, mode: 'insensitive' } },
-            ],
-          },
+          where: await tolerantMatch(prisma.notebooks.findMany({ select: { id: true, modelo: true, numero_patrimonio: true, fabricante: true } }), r => [r.modelo, r.numero_patrimonio, r.fabricante], query),
           select: { id: true, modelo: true, fabricante: true, numero_patrimonio: true, setor_rel: { select: { nome: true } } },
           take: CANDIDATOS,
         })
@@ -75,13 +69,7 @@ export async function GET(request: Request) {
 
       case 'aparelhos': {
         const items = await prisma.aparelhos.findMany({
-          where: {
-            OR: [
-              { modelo:      { contains: query, mode: 'insensitive' } },
-              { endereco_ip: { contains: query, mode: 'insensitive' } },
-              { endereco_mac:{ contains: query, mode: 'insensitive' } },
-            ],
-          },
+          where: await tolerantMatch(prisma.aparelhos.findMany({ select: { id: true, modelo: true, endereco_ip: true, endereco_mac: true } }), r => [r.modelo, r.endereco_ip, r.endereco_mac], query),
           select: { id: true, modelo: true, endereco_ip: true, setor_rel: { select: { nome: true } } },
           take: CANDIDATOS,
         })
@@ -99,12 +87,7 @@ export async function GET(request: Request) {
 
       case 'ramais': {
         const items = await prisma.ramais.findMany({
-          where: {
-            OR: [
-              { numero_ramal: { contains: query, mode: 'insensitive' } },
-              { setor_rel: { nome: { contains: query, mode: 'insensitive' } } },
-            ],
-          },
+          where: await tolerantMatch(prisma.ramais.findMany({ select: { id: true, numero_ramal: true, setor_rel: { select: { nome: true } } } }), r => [r.numero_ramal, r.setor_rel?.nome], query),
           select: { id: true, numero_ramal: true, prefixo_telefonico: true, setor_rel: { select: { nome: true } } },
           take: CANDIDATOS,
         })
@@ -122,15 +105,7 @@ export async function GET(request: Request) {
 
       case 'impressoras': {
         const items = await prisma.impressoras.findMany({
-          where: {
-            OR: [
-              { nome_host: { contains: query, mode: 'insensitive' } },
-              { modelo: { contains: query, mode: 'insensitive' } },
-              { fabricante: { contains: query, mode: 'insensitive' } },
-              { endereco_ip: { contains: query, mode: 'insensitive' } },
-              { numero_serie: { contains: query, mode: 'insensitive' } },
-            ],
-          },
+          where: await tolerantMatch(prisma.impressoras.findMany({ select: { id: true, nome_host: true, modelo: true, fabricante: true, endereco_ip: true, numero_serie: true } }), r => [r.nome_host, r.modelo, r.fabricante, r.endereco_ip, r.numero_serie], query),
           select: { id: true, nome_host: true, modelo: true, fabricante: true, endereco_ip: true, setor_rel: { select: { nome: true } } },
           take: CANDIDATOS,
         })
@@ -148,14 +123,7 @@ export async function GET(request: Request) {
 
       case 'racks': {
         const items = await prisma.racks.findMany({
-          where: {
-            OR: [
-              { nome_switch: { contains: query, mode: 'insensitive' } },
-              { marca_switch: { contains: query, mode: 'insensitive' } },
-              { localizacao: { contains: query, mode: 'insensitive' } },
-              { numero_patrimonio: { contains: query, mode: 'insensitive' } },
-            ],
-          },
+          where: await tolerantMatch(prisma.racks.findMany({ select: { id: true, nome_switch: true, marca_switch: true, localizacao: true, numero_patrimonio: true } }), r => [r.nome_switch, r.marca_switch, r.localizacao, r.numero_patrimonio], query),
           select: { id: true, nome_switch: true, marca_switch: true, localizacao: true, numero_patrimonio: true, setor_rel: { select: { nome: true } } },
           take: CANDIDATOS,
         })

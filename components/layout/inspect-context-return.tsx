@@ -24,9 +24,21 @@ const FLOATING_STACK_GAP = 12
 const RETURN_CONTROL_FALLBACK_HEIGHT = 64
 const RETURN_CONTROL_WIDTH = 320
 
+const COMPACT_BUTTON_SIZE = 44
+const COMPACT_SHEET_GAP = 10
+
 type FloatingStackPosition = {
   bottom: number
   right: number
+}
+
+type FloatingPositions = {
+  /** Barra completa ("Voltar" + título). */
+  full: FloatingStackPosition
+  /** Botão redondo: fora do painel lateral, colado no canto inferior esquerdo dele. */
+  compact: FloatingStackPosition
+  /** Painel aberto sem espaço para a barra completa ao lado. */
+  sheetTooTight: boolean
 }
 
 function getBottomRightOccupiedOffset(minBottom: number) {
@@ -40,6 +52,12 @@ function getBottomRightOccupiedOffset(minBottom: number) {
       rect.right >= window.innerWidth - 24 &&
       rect.bottom >= window.innerHeight - 24
     ))
+  // Barras fixas no rodapé da página (ex.: Overview/Registros no celular): o
+  // "Voltar" fica sempre acima delas. Marque-as com data-floating-bottom-bar.
+  const bottomBarRects = Array.from(document.querySelectorAll<HTMLElement>('[data-floating-bottom-bar]'))
+    .map(element => element.getBoundingClientRect())
+    .filter(rect => rect.width > 0 && rect.height > 0 && rect.bottom >= window.innerHeight - 40)
+  sheetFooterRects.push(...bottomBarRects)
 
   if (sheetFooterRects.length === 0) return minBottom
 
@@ -70,12 +88,36 @@ function getSideSheetReturnPosition() {
   }
 }
 
-function getFloatingStackPosition(): FloatingStackPosition {
-  return getSideSheetReturnPosition()
+function getCompactReturnPosition(): { position: FloatingStackPosition; sheetTooTight: boolean } {
+  const fallback = { bottom: getBottomRightOccupiedOffset(BASE_BOTTOM_OFFSET), right: BASE_BOTTOM_OFFSET }
+  if (typeof window === 'undefined') return { position: fallback, sheetTooTight: false }
+
+  const sheet = document.querySelector<HTMLElement>('[data-animated-sheet-frame]')
+  const rect = sheet?.getBoundingClientRect()
+  if (!rect || rect.width === 0) return { position: fallback, sheetTooTight: false }
+
+  const sheetTooTight = rect.left < RETURN_CONTROL_WIDTH + (BASE_BOTTOM_OFFSET * 2)
+  // Cabe ao lado esquerdo do painel: fica fora dele, alinhado ao rodapé.
+  if (rect.left >= COMPACT_BUTTON_SIZE + COMPACT_SHEET_GAP * 2) {
+    return {
+      position: {
+        bottom: Math.max(BASE_BOTTOM_OFFSET, window.innerHeight - rect.bottom + BASE_BOTTOM_OFFSET),
+        right: window.innerWidth - rect.left + COMPACT_SHEET_GAP,
+      },
+      sheetTooTight,
+    }
+  }
+  // Painel ocupa a tela inteira: não há "fora"; fica acima do rodapé.
+  return { position: fallback, sheetTooTight }
+}
+
+function getFloatingStackPosition(): FloatingPositions {
+  const compact = getCompactReturnPosition()
+  return { full: getSideSheetReturnPosition(), compact: compact.position, sheetTooTight: compact.sheetTooTight }
 }
 
 function useFloatingStackPosition() {
-  const [position, setPosition] = useState<FloatingStackPosition>(() => getFloatingStackPosition())
+  const [position, setPosition] = useState<FloatingPositions>(() => getFloatingStackPosition())
 
   useEffect(() => {
     let frame = 0
@@ -137,6 +179,21 @@ function useFloatingStackPosition() {
   return position
 }
 
+/** Só vira botão redondo quando a barra completa (320px + margens) não cabe na tela. */
+const COMPACT_QUERY = `(max-width: ${RETURN_CONTROL_WIDTH + BASE_BOTTOM_OFFSET * 2 - 1}px)`
+
+function useCompactReturn() {
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia(COMPACT_QUERY)
+    const update = () => setCompact(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  return compact
+}
+
 export function InspectContextReturn() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -146,7 +203,12 @@ export function InspectContextReturn() {
   const [open, setOpen] = useState(false)
   const searchString = searchParams.toString()
   const currentHref = `${pathname}${searchString ? `?${searchString}` : ''}`
-  const floatingPosition = useFloatingStackPosition()
+  const positions = useFloatingStackPosition()
+  const narrowScreen = useCompactReturn()
+  // Barra completa sempre que couber; botão redondo só quando não cabe na tela
+  // ou ao lado do painel lateral aberto.
+  const compact = narrowScreen || positions.sheetTooTight
+  const floatingPosition = compact ? positions.compact : positions.full
   const avoidingSideSheet = floatingPosition.right > BASE_BOTTOM_OFFSET
 
   useEffect(() => {
@@ -208,6 +270,30 @@ export function InspectContextReturn() {
     }
   }, [avoidingSideSheet, floatingPosition.bottom, visible])
 
+  // Reserva espaço no fim das áreas roláveis (página e painel lateral) do tamanho
+  // do controle, para ele nunca ficar por cima do último conteúdo (globals.css).
+  useEffect(() => {
+    const root = document.documentElement
+    if (!visible) {
+      root.removeAttribute('data-crc-return')
+      root.style.removeProperty('--crc-return-reserve')
+      return
+    }
+    function updateReserve() {
+      const height = returnRef.current?.getBoundingClientRect().height || RETURN_CONTROL_FALLBACK_HEIGHT
+      root.setAttribute('data-crc-return', '')
+      root.style.setProperty('--crc-return-reserve', `${height + floatingPosition.bottom + FLOATING_STACK_GAP}px`)
+    }
+    updateReserve()
+    const observer = new ResizeObserver(updateReserve)
+    if (returnRef.current) observer.observe(returnRef.current)
+    return () => {
+      observer.disconnect()
+      root.removeAttribute('data-crc-return')
+      root.style.removeProperty('--crc-return-reserve')
+    }
+  }, [visible, compact, floatingPosition.bottom])
+
   useEffect(() => {
     if (!open) return
 
@@ -240,7 +326,24 @@ export function InspectContextReturn() {
 
   return (
     <AnimatePresence>
-      {visible && primary && (
+      {visible && primary && compact && (
+        <AnimatedFloat
+          className="fixed z-50 transition-[bottom,right] duration-300 ease-out motion-reduce:transition-none"
+          ref={returnRef}
+          style={returnControlStyle}
+        >
+          <button
+            type="button"
+            onClick={() => handleReturn(primary)}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-slate-950/25 transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
+            aria-label={`Voltar para ${primary.title}`}
+            title={`Voltar para ${primary.title}`}
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+        </AnimatedFloat>
+      )}
+      {visible && primary && !compact && (
         <AnimatedFloat
           className="fixed z-50 w-[min(320px,calc(100vw-2rem))] rounded-full border border-slate-200 bg-white/95 p-1.5 shadow-xl shadow-slate-950/15 backdrop-blur transition-[bottom,right] duration-300 ease-out motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900/95"
           ref={returnRef}

@@ -225,8 +225,9 @@ export function RackModal({ rack, onClose, onRefresh }: Props) {
       {showDeleteConfirm && (
         <ConfirmDialog
           title="Excluir rack"
-          description={`Excluir "${rack.nome_switch}"? Esta ação não pode ser desfeita.`}
-          onConfirm={() => remove(rack.id)}
+          description={`Excluir "${rack.nome_switch}"? Ele vai para a lixeira (some do inventário, alocações ativas são encerradas) e pode ser restaurado por um administrador.`}
+          onConfirm={reason => remove(rack.id, reason)}
+     requireReason={isAdmin}
           onCancel={() => setShowDeleteConfirm(false)}
           loading={deleting}
         />

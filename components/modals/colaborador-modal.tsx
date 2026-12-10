@@ -3,7 +3,8 @@ import { usePermission } from "@/hooks/use-permission";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, Pencil, Trash2, Loader2, AlertTriangle } from "lucide-react";
+import { X, Pencil, UserX, Loader2, AlertTriangle } from "lucide-react";
+import { ExcluirRegistroButton } from "@/components/modals/excluir-registro-button";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -339,6 +340,12 @@ export function ColaboradorModal({ colaborador, onClose, onRefresh }: Props) {
      <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex gap-2">
       {mode === "view" ? (
        <>
+        <ExcluirRegistroButton
+         endpoint={`/api/colaboradores/${colaborador.id}`}
+         nome={[colaborador.nome, colaborador.codigo].filter(Boolean).join(" · ") || "Sem nome"}
+         tipo="colaborador"
+         onDeleted={() => { onRefresh(); onClose(); }}
+        />
         {(isAdmin || canRequestInventoryChanges) && (
          <button
           type="button"
@@ -349,7 +356,7 @@ export function ColaboradorModal({ colaborador, onClose, onRefresh }: Props) {
           {loadingAlocacoes ? (
            <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
-           <Trash2 className="w-3.5 h-3.5" />
+           <UserX className="w-3.5 h-3.5" />
           )}
           Inativar
          </button>
