@@ -3,6 +3,8 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
+  HardDrive,
+  X,
   Activity,
   AlertTriangle,
   CalendarClock,
@@ -18,8 +20,8 @@ import {
 import { cn, formatDate } from '@/lib/utils'
 import type { AlocacaoAtiva } from '@/types'
 import { ACAO_LABELS, type AuditLog } from '@/lib/audit-constants'
-import { toast } from 'sonner'
 import { OverviewExportMenu, type OverviewExportConfig } from '@/components/tables/overview-export-menu'
+import { DonutChart, donutSlots, type DonutItem } from '@/components/charts/donut-chart'
 
 type DeviceOverviewAllocation = Omit<AlocacaoAtiva, 'colaborador'> & {
   colaborador?: AlocacaoAtiva['colaborador']
@@ -81,14 +83,52 @@ interface OverviewListItem {
   label: string
   value: string
   detail?: string
+  /** Largura da barra (0-100). Com barra, a linha não mostra bolinha: a cor vai na barra. */
+  meter?: number
+  /** Classe de cor da barra (a mesma da fatia na rosca). Padrão: azul. */
+  meterClassName?: string
   color?: string
   tone?: 'default' | 'success' | 'warning' | 'danger'
   filter?: OverviewFilter
 }
 
+/** Ponto de atenção calculado no servidor (/api/pontos-atencao). */
+export interface AttentionPoint {
+  kind: string
+  label: string
+  detail: string
+  tone: 'warning' | 'danger'
+  ids: string[]
+}
+
+/**
+ * Cards dos pontos do servidor, contando só os registros no escopo (unidade) atual.
+ * Pontos zerados somem (menos ruído), exceto o que estiver selecionado, para dar
+ * para desmarcar.
+ */
+function attentionCards(points: AttentionPoint[] | undefined, scopeIds: Set<string>, activeKeys: Set<string>): OverviewListItem[] {
+  return (points ?? [])
+    .map(point => {
+      const count = point.ids.filter(id => scopeIds.has(id)).length
+      return { point, count }
+    })
+    .filter(({ point, count }) => count > 0 || activeKeys.has(getOverviewFilterKey({ kind: point.kind })))
+    .map(({ point, count }) => ({
+      label: point.label,
+      value: count.toLocaleString('pt-BR'),
+      detail: point.detail,
+      tone: count > 0 ? point.tone : 'success',
+      filter: { kind: point.kind },
+    }))
+}
+
 interface OverviewListSection {
   title: string
   icon?: ReactNode
+  /** Rosca exibida ao lado da lista (mesmos itens, mesmas cores). */
+  chart?: ReactNode
+  /** Rosca gerada a partir dos itens, clicável (mesmos filtros dos cards). */
+  donutLabel?: string
   items: OverviewListItem[]
   emptyMessage: string
   layout?: 'full' | 'half'
@@ -96,6 +136,8 @@ interface OverviewListSection {
 
 interface ActiveOverviewFilterState {
   kind: string
+  /** As páginas passam o predicado do filtro; usado para montar as listas por faceta. */
+  predicate?: (item: any) => boolean
   value?: string
   label?: string
   color?: string
@@ -106,6 +148,9 @@ interface DeviceOverviewPanelProps<T extends DeviceOverviewItem> {
   title: string
   total: number
   items: T[]
+  /** Base sem os filtros do overview, para as listas por faceta (multi-seleção). */
+  facetItems?: T[]
+  attention?: AttentionPoint[]
   accentClassName: string
   activeFilters?: ActiveOverviewFilterState[]
   isLoading?: boolean
@@ -114,7 +159,9 @@ interface DeviceOverviewPanelProps<T extends DeviceOverviewItem> {
 }
 
 interface ImpressoraOverviewPanelProps {
+  attention?: AttentionPoint[]
   total: number
+  facetItems?: ImpressoraOverviewPanelProps['items']
   items: Array<{
     id: string
     nome_host: string | null
@@ -138,6 +185,7 @@ interface ImpressoraOverviewPanelProps {
 
 interface RackOverviewPanelProps {
   total: number
+  facetItems?: RackOverviewPanelProps['items']
   items: Array<{
     id: string
     nome_switch: string | null
@@ -156,7 +204,9 @@ interface RackOverviewPanelProps {
 }
 
 interface ColaboradorOverviewPanelProps {
+  attention?: AttentionPoint[]
   total: number
+  facetItems?: ColaboradorOverviewPanelProps['items']
   items: Array<{
     id: string
     setor_nome?: string | null
@@ -193,12 +243,6 @@ interface AuditOverviewPanelProps {
   isLoading?: boolean
   onFilter?: (filter: OverviewFilter) => void
   exportConfig?: OverviewExportConfig<any>
-}
-
-type PieChartItem = {
-  distribution: number
-  color: string
-  label?: string
 }
 
 const chartColors = [
@@ -327,7 +371,6 @@ function hasMissingNotebookData(item: DeviceOverviewItem) {
     item.memoria,
     item.armazenamento,
     item.numero_patrimonio,
-    item.data_revisao,
     item.setor_nome,
   ].some(missing)
 }
@@ -354,8 +397,6 @@ function hasMissingMachineData(item: DeviceOverviewItem) {
     item.armazenamento,
     item.endereco_ip,
     item.patrimonio_cpu,
-    item.patrimonio_monitor,
-    item.data_revisao,
     item.setor_nome,
   ].some(missing)
 }
@@ -367,8 +408,6 @@ function isBackupMachine(item: DeviceOverviewItem) {
 function hasMissingExtensionData(item: DeviceOverviewItem) {
   return [
     item.numero_ramal,
-    item.prefixo_telefonico,
-    item.senha_acesso,
     item.setor_nome,
   ].some(missing)
 }
@@ -384,15 +423,6 @@ function pct(value: number, total: number) {
 
 function getOverviewFilterKey(filter: { kind: string; value?: string }) {
   return `${filter.kind}:${filter.value ?? ''}`
-}
-
-function getOverviewTransitionKey(activeFilters?: ActiveOverviewFilterState[], locationId?: string | null) {
-  const filterKey = (activeFilters ?? [])
-    .map(getOverviewFilterKey)
-    .sort()
-    .join('|') || 'all'
-
-  return `${locationId ?? 'all-locations'}:${filterKey}`
 }
 
 function getFilterColor(filter?: { color?: string; tone?: 'default' | 'success' | 'warning' | 'danger' }) {
@@ -434,15 +464,45 @@ function applyDistinctColors<T extends { label?: string; color?: string }>(items
   })
 }
 
-function buildPieGradient(sectors: PieChartItem[]) {
-  let cursor = 0
-  const stops = sectors.map((sector) => {
-    const start = cursor
-    cursor += sector.distribution
-    return `${sector.color} ${start}% ${cursor}%`
-  })
+function withRankedMeter<T extends { label: string; value: string; distribution: number }>(items: T[]) {
+  const max = Math.max(0, ...items.map(item => item.distribution))
+  const slots = donutSlots(toDonutItems(items))
+  return items.map(item => ({
+    ...item,
+    meter: max > 0 ? (item.distribution / max) * 100 : 0,
+    meterClassName: slots.get(item.label)?.bg,
+  }))
+}
 
-  return stops.length > 0 ? `conic-gradient(${stops.join(', ')})` : 'conic-gradient(#cbd5e1 0% 100%)'
+function toDonutItems(items: Array<{ label: string; value: string | number }>): DonutItem[] {
+  return items.map(item => ({ id: item.label, label: item.label, value: Number(item.value) || 0 }))
+}
+
+/**
+ * Filtro por faceta: a lista de um tipo (ex.: setores) é montada com TODOS os filtros
+ * ativos, menos os do próprio tipo. Assim selecionar um setor não some com os outros,
+ * e dá para marcar vários (como antes). Sem a base completa, usa os itens já filtrados.
+ */
+function facetSource<T>(all: T[] | undefined, filtered: T[], filters: ActiveOverviewFilterState[], ignoreKinds: string[] | ((kind: string) => boolean)): T[] {
+  if (!all) return filtered
+  const ignore = typeof ignoreKinds === 'function' ? ignoreKinds : (kind: string) => ignoreKinds.includes(kind)
+  const relevant = filters.filter(filter => !ignore(filter.kind) && filter.kind !== 'location')
+  if (relevant.some(filter => !filter.predicate)) return filtered
+  const groups = new Map<string, ActiveOverviewFilterState[]>()
+  for (const filter of relevant) groups.set(filter.kind, [...(groups.get(filter.kind) ?? []), filter])
+  if (groups.size === 0) return all
+  return all.filter(item => Array.from(groups.values()).every(group => group.some(filter => filter.predicate!(item))))
+}
+
+const ATTENTION_FILTER_KINDS = new Set([
+  'machine-missing-data', 'notebook-missing-data', 'phone-missing-data', 'extension-missing-data',
+  'phone-with-chip', 'extension-with-whatsapp', 'extension-queue',
+  'printer-stale', 'printer-no-revision', 'printer-missing-data', 'printer-no-ip', 'printer-no-sector', 'printer-no-identity',
+  'rack-critical', 'rack-missing-ports', 'rack-missing-used',
+])
+
+function isAttentionFilterKind(kind: string) {
+  return kind.startsWith('attention:') || ATTENTION_FILTER_KINDS.has(kind)
 }
 
 function missing(value: unknown) {
@@ -517,10 +577,6 @@ function OverviewShell({
   accentClassName,
   icon,
   metrics,
-  chartTitle,
-  chartCenter,
-  chartCaption,
-  chartItems,
   listTitle,
   listItems,
   emptyMessage,
@@ -535,10 +591,6 @@ function OverviewShell({
   accentClassName: string
   icon: ReactNode
   metrics: OverviewMetric[]
-  chartTitle?: string
-  chartCenter?: string
-  chartCaption?: string
-  chartItems?: PieChartItem[]
   listTitle?: string
   listItems?: OverviewListItem[]
   emptyMessage?: string
@@ -556,7 +608,6 @@ function OverviewShell({
     emptyMessage: emptyMessage ?? 'Sem dados para compor este painel.',
   }]
   const activeFilterKeys = new Set((activeFilters ?? []).map(getOverviewFilterKey))
-  const transitionKey = getOverviewTransitionKey(activeFilters)
 
   return (
     <section className="mb-5 rounded-xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -586,12 +637,12 @@ function OverviewShell({
         </motion.div>
       ) : (
         <motion.div
-          key={transitionKey}
+          key="overview-content"
           className="space-y-4"
-          initial={{ opacity: 0, y: 10, filter: 'blur(2px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          exit={{ opacity: 0, y: -8, filter: 'blur(2px)' }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8, transition: { duration: 0.1 } }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           {beforeContent}
           <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
@@ -605,25 +656,7 @@ function OverviewShell({
             ))}
           </div>
 
-          <div className={cn('grid gap-3', chartItems?.length ? 'lg:grid-cols-[360px_minmax(0,1fr)]' : 'lg:grid-cols-1')}>
-            {chartItems?.length ? (
-              <div className="flex flex-col rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                <SectionTitle icon={<MapPin className="h-3.5 w-3.5" />} label={chartTitle ?? 'Distribuição'} />
-                <div className="mt-4 flex flex-1 items-center justify-center">
-                  <div
-                    className="relative h-44 w-44 rounded-full"
-                    style={{ background: buildPieGradient(chartItems) }}
-                    aria-label={chartTitle ?? 'Distribuição'}
-                  >
-                    <div className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-white text-center dark:bg-slate-900">
-                      <span className="text-xl font-bold text-slate-900 dark:text-white">{chartCenter}</span>
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{chartCaption}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
+          <div className="grid gap-3">
             <div className="grid gap-3 xl:grid-cols-2">
               {sections.map((section) => (
                 <div
@@ -635,7 +668,19 @@ function OverviewShell({
                 >
                   <SectionTitle icon={section.icon ?? <Activity className="h-3.5 w-3.5" />} label={section.title} />
                   {section.items.length > 0 ? (
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className={cn('mt-3', (section.chart || section.donutLabel) && 'grid items-center gap-4 lg:grid-cols-[200px_minmax(0,1fr)]')}>
+                    {section.chart ?? (section.donutLabel ? (
+                      <DonutChart
+                        items={toDonutItems(section.items)}
+                        totalLabel={section.donutLabel}
+                        selectedIds={section.items.filter(item => item.filter && activeFilterKeys.has(getOverviewFilterKey(item.filter))).map(item => item.label)}
+                        onSelect={label => {
+                          const target = section.items.find(item => item.label === label)
+                          if (target?.filter) onFilter?.(target.filter)
+                        }}
+                      />
+                    ) : null)}
+                    <div className={cn('grid gap-2 sm:grid-cols-2', section.layout === 'half' ? '2xl:grid-cols-3' : (section.chart || section.donutLabel) ? 'xl:grid-cols-3' : 'lg:grid-cols-3 2xl:grid-cols-4')}>
                       {section.items.map((item) => (
                         <OverviewListCard
                           key={item.label}
@@ -644,6 +689,7 @@ function OverviewShell({
                           onFilter={onFilter}
                         />
                       ))}
+                    </div>
                     </div>
                   ) : (
                     <p className="mt-3 text-xs text-slate-400">{section.emptyMessage}</p>
@@ -711,7 +757,7 @@ function LocationScopeAccordion({
             type="button"
             onClick={() => onSelect(null)}
             className={cn(
-              'relative rounded-md border border-l-4 px-3 py-2 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-blue-500',
+              'relative rounded-md border border-l-4 px-3 py-2 text-left text-xs transition-[background-color,border-color,color] duration-200 ease-out focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
               !selectedLocationId
                 ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300'
                 : 'border-transparent bg-white text-slate-600 hover:bg-blue-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-blue-950/20'
@@ -719,9 +765,7 @@ function LocationScopeAccordion({
             style={{ borderLeftColor: '#64748b' }}
           >
             {!selectedLocationId && (
-              <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white">
-                x
-              </span>
+              <X aria-hidden className="crc-pop pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-blue-500 dark:text-blue-400" strokeWidth={2.75} />
             )}
             <span className="flex items-center gap-2 font-semibold">
               <span className="h-2 w-2 rounded-full bg-slate-500" />
@@ -735,7 +779,7 @@ function LocationScopeAccordion({
               type="button"
               onClick={() => onSelect(location)}
               className={cn(
-                'relative rounded-md border border-l-4 px-3 py-2 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-blue-500',
+                'relative rounded-md border border-l-4 px-3 py-2 text-left text-xs transition-[background-color,border-color,color] duration-200 ease-out focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
                 selectedLocationId === location.id
                   ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300'
                   : 'border-transparent bg-white text-slate-600 hover:bg-blue-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-blue-950/20'
@@ -743,9 +787,7 @@ function LocationScopeAccordion({
               style={{ borderLeftColor: location.color }}
             >
               {selectedLocationId === location.id && (
-                <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white">
-                  x
-                </span>
+                <X aria-hidden className="crc-pop pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-blue-500 dark:text-blue-400" strokeWidth={2.75} />
               )}
               <span className="flex min-w-0 items-center gap-2 font-semibold">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: location.color }} />
@@ -766,6 +808,8 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
   title,
   total,
   items,
+  facetItems,
+  attention,
   accentClassName,
   activeFilters = [],
   isLoading = false,
@@ -784,26 +828,14 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
   const allocated = scopedItems.filter(isOccupied).length
   const allocationOnly = scopedItems.filter(isAllocated).length
   const borrowed = scopedItems.filter(isBorrowed).length
-  const missingData = scopedItems.filter(
-    isNotebookOverview
-      ? hasMissingNotebookData
-      : isPhoneOverview
-        ? hasMissingPhoneData
-        : isExtensionOverview
-          ? hasMissingExtensionData
-          : isMachineOverview
-            ? hasMissingMachineData
-            : () => false
-  ).length
-  const withChip = scopedItems.filter(item => item.chip === true).length
-  const withWhatsapp = scopedItems.filter(hasWhatsapp).length
-  const queueExtensions = scopedItems.filter(item => item.fila === true).length
   const backupMachines = isMachineOverview ? scopedItems.filter(isBackupMachine).length : 0
   const free = Math.max(0, analyzedTotal - allocated)
   const occupancy = pct(allocated, analyzedTotal)
 
+  // Setores e "livres" são facetas da rosca: ignoram os próprios filtros.
+  const sectorBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['sector', 'free', 'allocated', 'notebook-occupied']), selectedLocationId)
   const sectors = Array.from(
-    scopedItems.reduce((map, item) => {
+    sectorBase.reduce((map, item) => {
       const setor = getSetor(item)
       const current = map.get(setor) ?? { total: 0, allocated: 0 }
       current.total += 1
@@ -816,15 +848,49 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
       label: setor,
       setor,
       ...value,
-      distribution: pct(value.total, analyzedTotal),
+      distribution: pct(value.total, sectorBase.length),
       occupancy: pct(value.allocated, value.total),
-      color: getSectorColor(setor),
     }))
     .filter(sector => sector.total > 0)
     .sort((a, b) => b.total - a.total)
-  const coloredSectors = applyDistinctColors(sectors)
+  // Cada setor entra com o que está OCUPADO; o que está livre vira uma fatia própria (hachurada).
+  const sectorDonutItems = sectors.map(sector => ({ id: sector.setor, label: sector.setor, value: sector.allocated }))
+  const sectorFreeTotal = sectors.reduce((sum, sector) => sum + (sector.total - sector.allocated), 0)
+  const sectorSlots = donutSlots(sectorDonutItems)
   const activeFilterKeys = new Set(activeFilters.map(getOverviewFilterKey))
-  const transitionKey = getOverviewTransitionKey(activeFilters, selectedLocationId)
+  // Pontos de atenção são facetas: clicar num deles não muda os números/% dos cards.
+  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationId)
+  const attentionTotal = attentionBase.length
+  const missingData = attentionBase.filter(
+    isNotebookOverview
+      ? hasMissingNotebookData
+      : isPhoneOverview
+        ? hasMissingPhoneData
+        : isExtensionOverview
+          ? hasMissingExtensionData
+          : isMachineOverview
+            ? hasMissingMachineData
+            : () => false
+  ).length
+  const withChip = attentionBase.filter(item => item.chip === true).length
+  const withWhatsapp = attentionBase.filter(hasWhatsapp).length
+  const queueExtensions = attentionBase.filter(item => item.fila === true).length
+  const cadastrados = isNotebookOverview ? 'dos notebooks cadastrados' : isPhoneOverview ? 'dos aparelhos cadastrados' : isExtensionOverview ? 'dos ramais cadastrados' : isMachineOverview ? 'das máquinas cadastradas' : 'dos cadastrados'
+  const missingKind = isNotebookOverview ? 'notebook-missing-data' : isPhoneOverview ? 'phone-missing-data' : isExtensionOverview ? 'extension-missing-data' : isMachineOverview ? 'machine-missing-data' : null
+  const localAttention: OverviewListItem[] = [
+    ...(missingKind ? [{ label: 'Informações faltantes', value: missingData.toLocaleString('pt-BR'), detail: `${pct(missingData, attentionTotal)}% ${cadastrados}`, tone: (missingData > 0 ? 'warning' : 'success') as OverviewListItem['tone'], filter: { kind: missingKind } }] : []),
+    ...(isPhoneOverview ? [{ label: 'Com chip', value: withChip.toLocaleString('pt-BR'), detail: `${pct(withChip, attentionTotal)}% ${cadastrados}`, tone: (withChip > 0 ? 'warning' : 'success') as OverviewListItem['tone'], filter: { kind: 'phone-with-chip' } }] : []),
+    ...(isExtensionOverview ? [
+      { label: 'Com WhatsApp', value: withWhatsapp.toLocaleString('pt-BR'), detail: `${pct(withWhatsapp, attentionTotal)}% ${cadastrados}`, tone: (withWhatsapp > 0 ? 'warning' : 'success') as OverviewListItem['tone'], filter: { kind: 'extension-with-whatsapp' } },
+      { label: 'Ramais de fila', value: queueExtensions.toLocaleString('pt-BR'), detail: `${pct(queueExtensions, attentionTotal)}% ${cadastrados}`, tone: (queueExtensions > 0 ? 'warning' : 'success') as OverviewListItem['tone'], filter: { kind: 'extension-queue' } },
+    ] : []),
+  ]
+  const serverAttention = attentionCards(attention, new Set(attentionBase.map(item => item.id)), activeFilterKeys)
+  const attentionList: OverviewListItem[] = [
+    ...serverAttention,
+    ...localAttention,
+    ...(attention && serverAttention.length === 0 ? [{ label: 'Sem inconsistências', value: '0', detail: 'nenhum conflito entre registros encontrado', tone: 'success' as const }] : []),
+  ]
   function applyLocationScope(location: { id: string; label: string } | null) {
     setSelectedLocationId(location?.id ?? null)
     onFilter?.({ kind: 'location', value: location?.id, label: location ? `Unidade: ${location.label}` : 'Todas as unidades' })
@@ -863,19 +929,19 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
         </motion.div>
       ) : (
       <motion.div
-        key={transitionKey}
+        key="overview-content"
         className="space-y-4"
-        initial={{ opacity: 0, y: 10, filter: 'blur(2px)' }}
-        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, y: -8, filter: 'blur(2px)' }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8, transition: { duration: 0.1 } }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       >
         <LocationScopeAccordion
           locations={locations}
           selectedLocationId={selectedLocationId}
           onSelect={applyLocationScope}
         />
-        <div className={cn('grid grid-cols-2 gap-2', isNotebookOverview ? 'md:grid-cols-3 xl:grid-cols-6' : 'md:grid-cols-5')}>
+        <div className={cn('grid grid-cols-2 gap-2', (isNotebookOverview || isMachineOverview) ? 'md:grid-cols-3 xl:grid-cols-6' : 'md:grid-cols-5')}>
           <Metric icon={<Layers3 className="h-3.5 w-3.5" />} label="Cadastrados" value={displayedTotal.toLocaleString('pt-BR')} filter={{ kind: 'all' }} onFilter={onFilter} />
           {isNotebookOverview ? (
             <>
@@ -894,6 +960,9 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
               <Metric icon={<Activity className="h-3.5 w-3.5" />} label="Ocupados" value={allocated.toLocaleString('pt-BR')} tone="danger" filter={{ kind: 'allocated' }} isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'allocated' }))} onFilter={onFilter} />
               <Metric icon={<CheckCircle2 className="h-3.5 w-3.5" />} label="Livres" value={free.toLocaleString('pt-BR')} tone="success" filter={{ kind: 'free' }} isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'free' }))} onFilter={onFilter} />
               <Metric icon={<Users className="h-3.5 w-3.5" />} label="Ocupação" value={`${occupancy}%`} tone={occupancy >= 90 ? 'danger' : occupancy >= 50 ? 'warning' : 'success'} />
+              {isMachineOverview && (
+                <Metric icon={<HardDrive className="h-3.5 w-3.5" />} label="Backups" value={backupMachines.toLocaleString('pt-BR')} filter={{ kind: 'machine-backup' }} isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'machine-backup' }))} onFilter={onFilter} />
+              )}
               <Metric
                 icon={<CalendarClock className="h-3.5 w-3.5" />}
                 label="Última revisão"
@@ -903,28 +972,26 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
           )}
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="flex flex-col rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-            <SectionTitle icon={<MapPin className="h-3.5 w-3.5" />} label="Setores" />
-            <div className="mt-4 flex flex-1 items-center justify-center">
-              <div
-                className="relative h-44 w-44 rounded-full"
-                style={{ background: buildPieGradient(coloredSectors) }}
-                aria-label="Distribuição de dispositivos por setor"
-              >
-                <div className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-white text-center dark:bg-slate-900">
-                  <span className="text-xl font-bold text-slate-900 dark:text-white">{sectors.length}</span>
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">setores</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
+        {/* Sem rosca: a lista já mostra cada setor; a barra é a ocupação do setor. */}
+        <div>
           <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
             <SectionTitle icon={<MapPin className="h-3.5 w-3.5" />} label="Ocupação por setor" />
             {sectors.length > 0 ? (
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {coloredSectors.map(sector => (
+              <div className="mt-3 grid items-center gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
+              <DonutChart
+                items={sectorDonutItems}
+                totalLabel={title.toLowerCase()}
+                selectedIds={sectors.filter(sector => activeFilterKeys.has(getOverviewFilterKey({ kind: 'sector', value: sector.setor }))).map(sector => sector.setor)}
+                onSelect={setor => onFilter?.({ kind: 'sector', value: setor, label: setor })}
+                free={{
+                  value: sectorFreeTotal,
+                  label: 'Livres',
+                  selected: activeFilterKeys.has(getOverviewFilterKey({ kind: 'free' })),
+                  onSelect: () => onFilter?.({ kind: 'free' }),
+                }}
+              />
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {sectors.map(sector => (
                   <OverviewListCard
                     key={sector.setor}
                     onFilter={onFilter}
@@ -933,11 +1000,13 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
                       label: sector.setor,
                       value: `${sector.occupancy}%`,
                       detail: `${sector.allocated}/${sector.total} ocupados · ${sector.distribution}% do total`,
-                      color: sector.color,
+                      meter: sector.occupancy,
+                      meterClassName: sectorSlots.get(sector.setor)?.bg,
                       filter: { kind: 'sector', value: sector.setor },
                     }}
                   />
                 ))}
+              </div>
               </div>
             ) : (
               <p className="mt-3 text-xs text-slate-400">Sem dados para compor setores.</p>
@@ -945,125 +1014,19 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
           </div>
         </div>
 
-        {isNotebookOverview && (
-          <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-            <SectionTitle icon={<ShieldAlert className="h-3.5 w-3.5" />} label="Pontos de atencao" />
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+          <SectionTitle icon={<ShieldAlert className="h-3.5 w-3.5" />} label="Pontos de atenção" />
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {attentionList.map(item => (
               <OverviewListCard
+                key={item.label}
                 onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'notebook-missing-data' }))}
-                item={{
-                  label: 'Informacoes faltantes',
-                  value: missingData.toLocaleString('pt-BR'),
-                  detail: `${pct(missingData, analyzedTotal)}% dos notebooks cadastrados`,
-                  tone: missingData > 0 ? 'warning' : 'success',
-                  filter: { kind: 'notebook-missing-data' },
-                }}
+                isSelected={item.filter ? activeFilterKeys.has(getOverviewFilterKey(item.filter)) : false}
+                item={item}
               />
-            </div>
+            ))}
           </div>
-        )}
-
-        {isPhoneOverview && (
-          <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-            <SectionTitle icon={<ShieldAlert className="h-3.5 w-3.5" />} label="Pontos de atencao" />
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'phone-missing-data' }))}
-                item={{
-                  label: 'Informacoes faltantes',
-                  value: missingData.toLocaleString('pt-BR'),
-                  detail: `${pct(missingData, analyzedTotal)}% dos aparelhos cadastrados`,
-                  tone: missingData > 0 ? 'warning' : 'success',
-                  filter: { kind: 'phone-missing-data' },
-                }}
-              />
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'phone-with-chip' }))}
-                item={{
-                  label: 'Com chip',
-                  value: withChip.toLocaleString('pt-BR'),
-                  detail: `${pct(withChip, analyzedTotal)}% dos aparelhos cadastrados`,
-                  tone: withChip > 0 ? 'warning' : 'success',
-                  filter: { kind: 'phone-with-chip' },
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {isExtensionOverview && (
-          <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-            <SectionTitle icon={<ShieldAlert className="h-3.5 w-3.5" />} label="Pontos de atencao" />
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'extension-missing-data' }))}
-                item={{
-                  label: 'Informacoes faltantes',
-                  value: missingData.toLocaleString('pt-BR'),
-                  detail: `${pct(missingData, analyzedTotal)}% dos ramais cadastrados`,
-                  tone: missingData > 0 ? 'warning' : 'success',
-                  filter: { kind: 'extension-missing-data' },
-                }}
-              />
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'extension-with-whatsapp' }))}
-                item={{
-                  label: 'Com WhatsApp',
-                  value: withWhatsapp.toLocaleString('pt-BR'),
-                  detail: `${pct(withWhatsapp, analyzedTotal)}% dos ramais cadastrados`,
-                  tone: withWhatsapp > 0 ? 'warning' : 'success',
-                  filter: { kind: 'extension-with-whatsapp' },
-                }}
-              />
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'extension-queue' }))}
-                item={{
-                  label: 'Ramais de fila',
-                  value: queueExtensions.toLocaleString('pt-BR'),
-                  detail: `${pct(queueExtensions, analyzedTotal)}% dos ramais cadastrados`,
-                  tone: queueExtensions > 0 ? 'warning' : 'success',
-                  filter: { kind: 'extension-queue' },
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {isMachineOverview && (
-          <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-            <SectionTitle icon={<ShieldAlert className="h-3.5 w-3.5" />} label="Pontos de atencao" />
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'machine-backup' }))}
-                item={{
-                  label: 'Backups',
-                  value: backupMachines.toLocaleString('pt-BR'),
-                  detail: `${pct(backupMachines, analyzedTotal)}% das maquinas cadastradas`,
-                  tone: backupMachines > 0 ? 'warning' : 'success',
-                  filter: { kind: 'machine-backup' },
-                }}
-              />
-              <OverviewListCard
-                onFilter={onFilter}
-                isSelected={activeFilterKeys.has(getOverviewFilterKey({ kind: 'machine-missing-data' }))}
-                item={{
-                  label: 'Informacoes faltantes',
-                  value: missingData.toLocaleString('pt-BR'),
-                  detail: `${pct(missingData, analyzedTotal)}% das maquinas cadastradas`,
-                  tone: missingData > 0 ? 'warning' : 'success',
-                  filter: { kind: 'machine-missing-data' },
-                }}
-              />
-            </div>
-          </div>
-        )}
+        </div>
       </motion.div>
       )}
       </AnimatePresence>
@@ -1074,6 +1037,8 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
 export function ImpressoraOverviewPanel({
   total,
   items,
+  facetItems,
+  attention: attentionPoints,
   activeFilters = [],
   isLoading = false,
   onFilter,
@@ -1082,13 +1047,15 @@ export function ImpressoraOverviewPanel({
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
   const locations = buildLocationScopes(items)
   const scopedItems = filterByLocation(items, selectedLocationId)
+  // Pontos de atenção não mudam de número/% quando um deles é clicado.
+  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationId)
   const active = scopedItems.filter(item => item.status !== false).length
   const inactive = scopedItems.filter(item => item.status === false).length
-  const stale = scopedItems.filter(item => {
+  const stale = attentionBase.filter(item => {
     const days = daysSince(item.revisao)
     return days === null || days > 90
   }).length
-  const missingData = scopedItems.filter(item =>
+  const missingData = attentionBase.filter(item =>
     [item.nome_host, item.fabricante, item.modelo, item.numero_serie, item.endereco_ip].some(missing)
   ).length
   const attention = scopedItems.filter(item => {
@@ -1096,15 +1063,16 @@ export function ImpressoraOverviewPanel({
     const hasMissingData = [item.nome_host, item.fabricante, item.modelo, item.numero_serie, item.endereco_ip].some(missing)
     return item.status === false || days === null || days > 90 || hasMissingData
   }).length
+  const sectorBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['printer-sector']), selectedLocationId)
   const sectors = groupByLabel(
-    scopedItems,
+    sectorBase,
     item => item.setor_id && item.setor_nome ? item.setor_nome : 'Sem setor registrado',
-    scopedItems.length
+    sectorBase.length
   )
-  const noRevision = scopedItems.filter(item => !item.revisao).length
-  const noIp = scopedItems.filter(item => missing(item.endereco_ip)).length
-  const noSector = scopedItems.filter(item => !item.setor_id || !item.setor_nome).length
-  const noIdentity = scopedItems.filter(item => missing(item.nome_host) || missing(item.numero_serie)).length
+  const noRevision = attentionBase.filter(item => !item.revisao).length
+  const noIp = attentionBase.filter(item => missing(item.endereco_ip)).length
+  const noSector = attentionBase.filter(item => !item.setor_id || !item.setor_nome).length
+  const noIdentity = attentionBase.filter(item => missing(item.nome_host) || missing(item.numero_serie)).length
   const displayedTotal = selectedLocationId ? scopedItems.length : total || scopedItems.length
   function applyLocationScope(location: { id: string; label: string } | null) {
     setSelectedLocationId(location?.id ?? null)
@@ -1130,23 +1098,20 @@ export function ImpressoraOverviewPanel({
         { icon: <CalendarClock className="h-3.5 w-3.5" />, label: 'Revisao 3 meses', value: stale.toLocaleString('pt-BR'), tone: stale > 0 ? 'warning' : 'success', filter: { kind: 'printer-stale' } },
         { icon: <ShieldAlert className="h-3.5 w-3.5" />, label: 'Atencao', value: attention.toLocaleString('pt-BR'), tone: attention > 0 ? 'danger' : 'success', filter: { kind: 'printer-attention' } },
       ]}
-      chartTitle="Setores"
-      chartCenter={sectors.length.toLocaleString('pt-BR')}
-      chartCaption="setores"
-      chartItems={sectors}
       listSections={[
         {
           title: 'Impressoras por setor',
           icon: <MapPin className="h-3.5 w-3.5" />,
-          items: sectors.map(item => ({
+          donutLabel: 'impressoras',
+          items: withRankedMeter(sectors).map(item => ({
             ...item,
-            detail: `${item.detail} · ${item.value} impressoras`,
+            detail: `${item.distribution}% das impressoras`,
             filter: { kind: 'printer-sector', value: item.label },
           })),
           emptyMessage: 'Sem dados para compor setores.',
         },
         {
-          title: 'Pontos de atencao',
+          title: 'Pontos de atenção',
           icon: <ShieldAlert className="h-3.5 w-3.5" />,
           items: [
             { label: 'Sem revisao em 3 meses', value: String(stale), detail: 'inclui sem data de revisao', tone: stale > 0 ? 'warning' : 'success', filter: { kind: 'printer-stale' } },
@@ -1155,9 +1120,10 @@ export function ImpressoraOverviewPanel({
             { label: 'Sem IP', value: String(noIp), detail: 'endereco de rede ausente', tone: noIp > 0 ? 'warning' : 'success', filter: { kind: 'printer-no-ip' } },
             { label: 'Sem setor registrado', value: String(noSector), detail: 'setor ausente no cadastro', tone: noSector > 0 ? 'warning' : 'success', filter: { kind: 'printer-no-sector' } },
             { label: 'Sem identificacao', value: String(noIdentity), detail: 'host ou serie ausentes', tone: noIdentity > 0 ? 'warning' : 'success', filter: { kind: 'printer-no-identity' } },
+            ...attentionCards(attentionPoints, new Set(attentionBase.map(item => item.id)), new Set(activeFilters.map(getOverviewFilterKey))),
             { label: 'Inativas', value: String(inactive), detail: `${pct(inactive, scopedItems.length)}% do parque`, tone: inactive > 0 ? 'danger' : 'success', filter: { kind: 'printer-status', value: 'false' } },
           ],
-          emptyMessage: 'Nenhum ponto de atencao encontrado.',
+          emptyMessage: 'Nenhum ponto de atenção encontrado.',
         },
       ]}
       activeFilters={activeFilters}
@@ -1168,21 +1134,23 @@ export function ImpressoraOverviewPanel({
   )
 }
 
-export function RackOverviewPanel({ total, items, activeFilters = [], isLoading = false, onFilter, exportConfig }: RackOverviewPanelProps) {
+export function RackOverviewPanel({ total, items, facetItems, activeFilters = [], isLoading = false, onFilter, exportConfig }: RackOverviewPanelProps) {
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
   const locationScopes = buildLocationScopes(items)
   const scopedItems = filterByLocation(items, selectedLocationId)
+  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationId)
   const totalPorts = scopedItems.reduce((sum, item) => sum + (item.quantidade_portas ?? 0), 0)
   const usedPorts = scopedItems.reduce((sum, item) => sum + (item.portas_em_uso ?? 0), 0)
   const displayedTotal = selectedLocationId ? scopedItems.length : total || scopedItems.length
   const occupancy = pct(usedPorts, totalPorts)
-  const critical = scopedItems.filter(item => {
+  const critical = attentionBase.filter(item => {
     if (!item.quantidade_portas || item.portas_em_uso === null || item.portas_em_uso === undefined) return true
     return pct(item.portas_em_uso, item.quantidade_portas) >= 85
   })
-  const locations = groupByLabel(scopedItems, item => item.localizacao || 'Sem localizacao', scopedItems.length)
-  const missingPorts = scopedItems.filter(item => !item.quantidade_portas).length
-  const missingUsedPorts = scopedItems.filter(item => item.portas_em_uso === null || item.portas_em_uso === undefined).length
+  const locationBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['rack-location']), selectedLocationId)
+  const locations = groupByLabel(locationBase, item => item.localizacao || 'Sem localizacao', locationBase.length)
+  const missingPorts = attentionBase.filter(item => !item.quantidade_portas).length
+  const missingUsedPorts = attentionBase.filter(item => item.portas_em_uso === null || item.portas_em_uso === undefined).length
   const criticalList = critical
     .map(item => {
       const rackOccupancy = pct(item.portas_em_uso ?? 0, item.quantidade_portas ?? 0)
@@ -1222,19 +1190,16 @@ export function RackOverviewPanel({ total, items, activeFilters = [], isLoading 
         { icon: <Users className="h-3.5 w-3.5" />, label: 'Ocupacao', value: `${occupancy}%`, tone: occupancy >= 85 ? 'danger' : occupancy >= 65 ? 'warning' : 'success' },
         { icon: <ShieldAlert className="h-3.5 w-3.5" />, label: 'Criticos', value: critical.length.toLocaleString('pt-BR'), tone: critical.length > 0 ? 'danger' : 'success' },
       ]}
-      chartTitle="Localizacoes"
-      chartCenter={locations.length.toLocaleString('pt-BR')}
-      chartCaption="locais"
-      chartItems={locations}
       listSections={[
         {
           title: 'Racks por setor',
           icon: <MapPin className="h-3.5 w-3.5" />,
-          items: locations.map(item => ({ ...item, detail: `${item.detail} · racks`, filter: { kind: 'rack-location', value: item.label } })),
+          donutLabel: 'racks',
+          items: withRankedMeter(locations).map(item => ({ ...item, detail: `${item.distribution}% dos racks`, filter: { kind: 'rack-location', value: item.label } })),
           emptyMessage: 'Sem dados para compor setores.',
         },
         {
-          title: 'Pontos de atencao',
+          title: 'Pontos de atenção',
           icon: <ShieldAlert className="h-3.5 w-3.5" />,
           items: [
             { label: 'Ocupacao critica', value: String(critical.length), detail: 'racks acima de 85% ou sem base', tone: critical.length > 0 ? 'danger' : 'success', filter: { kind: 'rack-critical' } },
@@ -1256,6 +1221,8 @@ export function RackOverviewPanel({ total, items, activeFilters = [], isLoading 
 export function ColaboradorOverviewPanel({
   total,
   items,
+  facetItems,
+  attention,
   metricTotal = total,
   metricItems = items,
   activeFilters = [],
@@ -1272,7 +1239,9 @@ export function ColaboradorOverviewPanel({
   const active = metricActiveItems.length
   // Colaborador inativo nao entra na composicao por setor: o setor dele e
   // limpo na inativacao, e conta-lo aqui inflaria setores que ja nao tem gente.
-  const sectors = groupByLabel(activeItems, item => item.setor_nome ?? 'Sem setor', activeItems.length)
+  const sectorActiveItems = filterByLocation(facetSource(facetItems, items, activeFilters, ['collaborator-sector']), selectedLocationId)
+    .filter(item => item.status === 'Ativo')
+  const sectors = groupByLabel(sectorActiveItems, item => item.setor_nome ?? 'Sem setor', sectorActiveItems.length)
   const metricSectors = groupByLabel(metricActiveItems, item => item.setor_nome ?? 'Sem setor', metricActiveItems.length)
   const withoutMachine = activeItems.filter(item => !item.alocacoes_maquinas_ativas).length
   const withoutNotebook = activeItems.filter(item => !item.alocacoes_notebooks_ativas).length
@@ -1309,15 +1278,12 @@ export function ColaboradorOverviewPanel({
         { icon: <AlertTriangle className="h-3.5 w-3.5" />, label: 'Sem alocacao', value: metricWithoutAny.toLocaleString('pt-BR'), tone: metricWithoutAny > 0 ? 'warning' : 'success', filter: { kind: 'collaborator-without-any' } },
         { icon: <Activity className="h-3.5 w-3.5" />, label: 'Cobertura', value: `${pct(active - metricWithoutAny, active)}%`, tone: metricWithoutAny > 0 ? 'warning' : 'success' },
       ]}
-      chartTitle="Setores"
-      chartCenter={sectors.length.toLocaleString('pt-BR')}
-      chartCaption="setores"
-      chartItems={sectors}
       listSections={[
         {
           title: 'Colaboradores por setor',
           icon: <MapPin className="h-3.5 w-3.5" />,
-          items: sectors.map(item => ({ ...item, detail: `${item.detail} · colaboradores`, filter: { kind: 'collaborator-sector', value: item.label } })),
+          donutLabel: 'colaboradores ativos',
+          items: withRankedMeter(sectors).map(item => ({ ...item, detail: `${item.distribution}% dos colaboradores ativos`, filter: { kind: 'collaborator-sector', value: item.label } })),
           emptyMessage: 'Sem dados para compor setores.',
         },
         {
@@ -1331,6 +1297,12 @@ export function ColaboradorOverviewPanel({
           ],
           emptyMessage: 'Sem ausencias por tipo.',
         },
+        {
+          title: 'Pontos de atenção',
+          icon: <ShieldAlert className="h-3.5 w-3.5" />,
+          items: attentionCards(attention, new Set(scopedItems.map(item => item.id)), new Set(activeFilters.map(getOverviewFilterKey))),
+          emptyMessage: 'Nenhuma inconsistência encontrada.',
+        },
       ]}
       activeFilters={activeFilters}
       onFilter={onFilter}
@@ -1340,52 +1312,9 @@ export function ColaboradorOverviewPanel({
   )
 }
 
-export function notifyOverviewFilter(filters: ActiveOverviewFilterState[]) {
-  const toastId = 'overview-filter-toast'
-  const activeFilters = filters.filter(filter => filter.kind !== 'all')
-  const title = activeFilters.length === 0
-    ? 'Overview em visão geral'
-    : activeFilters.length === 1
-      ? `Overview focado em ${activeFilters[0].label ?? 'recorte selecionado'}`
-      : `Overview com ${activeFilters.length} filtros ativos`
-  const detail = activeFilters.length === 0
-    ? 'Tabela exibindo todos os registros.'
-    : activeFilters.length === 1
-      ? 'Tabela filtrada pelo recorte selecionado no overview.'
-      : `Tabela filtrada por ${activeFilters.map(filter => filter.label ?? 'recorte').join(', ')}.`
-  const colors = activeFilters.length > 0
-    ? activeFilters.map(getFilterColor)
-    : ['#3b82f6']
-
-  toast.custom((id) => (
-    <div className="flex w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-950">
-      <span className="flex w-1.5 shrink-0 flex-col">
-        {colors.map((color, index) => (
-          <span
-            key={`${color}-${index}`}
-            className="min-h-1 flex-1"
-            style={{ backgroundColor: color }}
-          />
-        ))}
-      </span>
-      <div className="min-w-0 flex-1 px-3 py-2.5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{detail}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => toast.dismiss(id)}
-            className="rounded-md px-1.5 text-sm text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            aria-label="Fechar notificação"
-          >
-            x
-          </button>
-        </div>
-      </div>
-    </div>
-  ), { id: toastId })
+export function notifyOverviewFilter(..._args: [ActiveOverviewFilterState[]]) {
+  // Sem notificação: o próprio overview já mostra o que está selecionado.
+  void _args
 }
 
 export function AuditOverviewPanel({ total, items, activeFilters, isLoading = false, onFilter, exportConfig }: AuditOverviewPanelProps) {
@@ -1564,19 +1493,14 @@ function Metric({
       type={Component === 'button' ? 'button' : undefined}
       onClick={filter && onFilter ? () => onFilter({ ...filter, label, tone }) : undefined}
       className={cn(
-        'relative w-full rounded-lg border bg-slate-50 p-3 text-left dark:bg-slate-950/40',
-        isSelected ? 'border-transparent ring-2' : 'border-slate-100 dark:border-slate-800',
-        filter && onFilter && 'transition hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:hover:border-blue-700 dark:hover:bg-blue-950/20'
+        'relative w-full rounded-lg border bg-slate-50 p-3 text-left ring-2 ring-transparent transition-[box-shadow,border-color,background-color] duration-200 ease-out dark:bg-slate-950/40',
+        isSelected ? 'border-transparent' : 'border-slate-100 dark:border-slate-800',
+        filter && onFilter && 'hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:border-blue-700 dark:hover:bg-blue-950/20'
       )}
       style={isSelected ? { '--tw-ring-color': selectionColor } as CSSProperties : undefined}
     >
       {isSelected && (
-        <span
-          className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white"
-          style={{ backgroundColor: selectionColor }}
-        >
-          x
-        </span>
+        <X aria-hidden className="crc-pop pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5" style={{ color: selectionColor }} strokeWidth={2.75} />
       )}
       <div className="mb-2 flex items-center gap-1.5 text-slate-400">
         {icon}
@@ -1604,7 +1528,8 @@ function OverviewListCard({
   }[item.tone ?? 'default']
 
   const Component = item.filter && onFilter ? 'button' : 'div'
-  const selectionColor = getFilterColor({ color: item.color, tone: item.tone })
+  const hasMeter = item.meter !== undefined
+  const selectionColor = getFilterColor({ color: hasMeter ? undefined : item.color, tone: item.tone })
 
   return (
     <Component
@@ -1618,31 +1543,35 @@ function OverviewListCard({
           })
         : undefined}
       className={cn(
-        'relative w-full rounded-md border bg-white px-3 py-2 text-left dark:bg-slate-900',
-        isSelected ? 'border-transparent ring-2' : 'border-transparent',
-        item.filter && onFilter && 'transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:hover:bg-blue-950/20'
+        'relative w-full rounded-md border border-transparent bg-white px-3 py-2 text-left ring-2 ring-transparent transition-[box-shadow,background-color] duration-200 ease-out dark:bg-slate-900',
+        item.filter && onFilter && 'hover:bg-blue-50 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:bg-blue-950/20'
       )}
       style={isSelected ? { '--tw-ring-color': selectionColor } as CSSProperties : undefined}
     >
       {isSelected && (
-        <span
-          className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white"
-          style={{ backgroundColor: selectionColor }}
-        >
-          x
-        </span>
+        <X aria-hidden className="crc-pop pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5" style={{ color: selectionColor }} strokeWidth={2.75} />
       )}
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-          <span
-            className={cn('h-2.5 w-2.5 shrink-0 rounded-full', item.color ? '' : 'bg-slate-300 dark:bg-slate-700')}
-            style={item.color ? { backgroundColor: item.color } : undefined}
-          />
-          <span className="truncate">{item.label}</span>
+      <div className={cn('mb-1 flex items-start justify-between gap-2', isSelected && 'pr-5')}>
+        <span className="flex min-w-0 items-start gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+          {!hasMeter && (
+            <span
+              className={cn('mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full', item.color ? '' : 'bg-slate-300 dark:bg-slate-700')}
+              style={item.color ? { backgroundColor: item.color } : undefined}
+            />
+          )}
+          <span className="min-w-0 break-words">{item.label}</span>
         </span>
-        <span className={cn('text-xs font-semibold tabular-nums', toneClassName)}>{item.value}</span>
+        <span className={cn('shrink-0 text-xs font-semibold tabular-nums', toneClassName)}>{item.value}</span>
       </div>
       {item.detail && <p className="text-[11px] text-slate-400">{item.detail}</p>}
+      {hasMeter && (
+        <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-800">
+          <span
+            className={cn('block h-full rounded-full transition-[width] duration-500 ease-out', item.meterClassName ?? 'bg-blue-500')}
+            style={{ width: `${Math.max(0, Math.min(100, item.meter ?? 0))}%` }}
+          />
+        </span>
+      )}
     </Component>
   )
 }

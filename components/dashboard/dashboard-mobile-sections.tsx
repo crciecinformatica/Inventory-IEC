@@ -20,12 +20,13 @@ export function DashboardMobileSections({
 
   return (
     <div className="space-y-6 pb-28 lg:pb-0">
-      <section className={mobileView === 'overview' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block'}>
-        {overview}
-      </section>
-
+      {/* Resumo geral (totais por tipo) primeiro, a rosca de setores logo abaixo. */}
       <section className={mobileView === 'ativos' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block'}>
         {ativos}
+      </section>
+
+      <section className={mobileView === 'overview' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block'}>
+        {overview}
       </section>
 
       <section className={mobileView === 'auditoria' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block'}>

@@ -1,6 +1,8 @@
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
+  // relationJoins: cada findMany com include vira UMA consulta (JOIN LATERAL) em vez
+  // de uma por relação — /api/maquinas caiu de 7 idas ao banco para 2.
+  previewFeatures = ["postgresqlExtensions", "relationJoins"]
 }
 
 datasource db {
@@ -100,6 +102,11 @@ model localidades {
 
 model colaboradores {
   id                    String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   codigo                Int?
   nome                  String
   status                status_colaborador    @default(Ativo)
@@ -121,6 +128,11 @@ model colaboradores {
 
 model maquinas {
   id                 String                 @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   nome_host          String?
   identificador      String?
   fabricante         String?
@@ -154,6 +166,11 @@ model maquinas {
 
 model notebooks {
   id                        String                 @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   modelo                    String?
   fabricante                String?
   categoria                 categoria_equipamento?
@@ -186,6 +203,11 @@ model notebooks {
 
 model aparelhos {
   id             String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   modelo         String?
   tipo           Int?
   chip           Boolean?              @default(false)
@@ -208,6 +230,11 @@ model aparelhos {
 
 model impressoras {
   id                 String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   nome_host          String?
   fabricante         String?
   modelo             String?
@@ -235,6 +262,11 @@ model impressoras {
 
 model ramais {
   id                  String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   numero_ramal        String?
   prefixo_telefonico  String?
   disponibilidade     String?
@@ -259,6 +291,11 @@ model ramais {
 
 model racks {
   id                      String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   nome_switch             String?
   marca_switch            String?
   localizacao             String?
@@ -473,6 +510,11 @@ model checklists_validacao_racks_respostas {
 
 model monitores {
   id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  /// Exclusão lógica: preenchido = registro na lixeira (some do inventário, fica no banco).
+  excluido_em  DateTime? @db.Timestamptz(6)
+  excluido_por String?
+  /// O que a exclusão desfez (alocações, empréstimos), para a restauração refazer.
+  excluido_snapshot Json?
   codigo_interno        String?   @unique
   patrimonio            String?   @unique
   serial                String?

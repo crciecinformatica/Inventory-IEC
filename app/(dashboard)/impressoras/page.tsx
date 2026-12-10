@@ -1,7 +1,7 @@
 "use client";
 import { usePermission } from '@/hooks/use-permission'
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AnimatePresence } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
@@ -23,8 +23,11 @@ import { LocalidadeSelect } from "@/components/modals/localidade-select";
 import { Search, Plus } from "lucide-react";
 import { useInspectNavigation } from "@/hooks/use-inspect-navigation";
 
-import type { Impressora, PaginatedResponse } from "@/types";
+import type { Impressora } from "@/types";
 import { UltimaRevisaoButton } from "@/components/checklists/ultima-revisao-popup";
+import { useDebounce } from "@/hooks/use-debounce";
+import { useApiList } from "@/hooks/use-api-list";
+import { isAttentionKind, matchesAttention, usePontosAtencao } from '@/hooks/use-pontos-atencao';
 
 type ActiveOverviewFilter = OverviewFilter & {
   key: string;
@@ -63,23 +66,18 @@ export default function ImpressorasPage() {
 
   const inspectId = searchParams.get("inspect");
 
-  const [data, setData] = useState<Impressora[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
-  const [overviewData, setOverviewData] = useState<Impressora[]>([]);
-  const [overviewTotal, setOverviewTotal] = useState(0);
-  const [overviewLoading, setOverviewLoading] = useState(true);
 
   const [page, setPage] = useState(1);
 
-  const [loading, setLoading] = useState(true);
 
   const [selected, setSelected] = useState<Impressora | null>(null);
   const { openInspect, closeInspect } =
     useInspectNavigation<Impressora>(setSelected);
 
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearch] = useState("");
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300);
 
   const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(
     searchParams.get("setor_id")
@@ -92,7 +90,6 @@ export default function ImpressorasPage() {
 
   const [status, setStatus] = useState("");
 
-  const [refreshKey, setRefreshKey] = useState(0);
 
   const [showCriar, setShowCriar] = useState(false);
 
@@ -106,9 +103,9 @@ export default function ImpressorasPage() {
     const [sort, setSort] = useState('nome')
     const [dir, setDir]   = useState<'asc' | 'desc'>('asc')
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
       limit: "20",
@@ -125,21 +122,15 @@ export default function ImpressorasPage() {
     if (sort) params.set('sort', sort)
     if (dir) params.set('dir', dir)
 
-    const res = await fetch(`/api/impressoras?${params}`);
-
-    const json: PaginatedResponse<Impressora> = await res.json();
-
-    setData(json.data);
-    setTotal(json.total);
-    setTotalPages(json.totalPages);
-
-    setLoading(false);
+    return `/api/impressoras?${params}`;
   }, [page, search, setorIdFiltro, andar, status, sort, dir, localidadeIdFiltro]);
+  const { data, total, totalPages, loading, mutate: mutateList } =
+    useApiList<Impressora>(listUrl);
 
-
-  useEffect(() => {
-    void Promise.resolve().then(fetchData);
-  }, [fetchData, refreshKey]);
+  function refresh() {
+    void mutateList();
+    void mutateOverview();
+  }
 
   // inspect modal direto da URL
   useEffect(() => {
@@ -160,6 +151,25 @@ export default function ImpressorasPage() {
         if (item) setSelected(item);
       });
   }, [inspectId]);
+
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: "10000",
+      sort: "created_at",
+      dir: "desc",
+    });
+    if (localidadeIdFiltro) params.set("localidade_id", localidadeIdFiltro);
+    return `/api/impressoras?${params}`;
+  }, [localidadeIdFiltro]);
+  const {
+    data: overviewData,
+    total: overviewTotal,
+    loading: overviewLoading,
+    mutate: mutateOverview,
+  } = useApiList<Impressora>(overviewUrl);
+
+  const { pontos: pontosAtencao } = usePontosAtencao('impressoras', overviewData);
 
   const filteredOverviewData =
     activeOverviewFilters.length > 0
@@ -291,7 +301,9 @@ export default function ImpressorasPage() {
       },
     };
 
-    const nextFilter = predicates[filter.kind];
+    const nextFilter = predicates[filter.kind] ?? (isAttentionKind(filter.kind)
+      ? { label: filter.label ?? 'Ponto de atenção', predicate: (item: { id: string }) => matchesAttention(filter.kind, item.id) }
+      : undefined);
 
     if (!nextFilter) return;
 
@@ -322,42 +334,7 @@ export default function ImpressorasPage() {
     }, 120);
   }
 
-  useEffect(() => {
-    let cancelled = false;
 
-    async function fetchOverview() {
-      setOverviewLoading(true);
-
-      try {
-        const params = new URLSearchParams({
-          page: "1",
-          limit: "10000",
-          sort: "created_at",
-          dir: "desc",
-        });
-        if (localidadeIdFiltro) params.set("localidade_id", localidadeIdFiltro);
-
-        const res = await fetch(`/api/impressoras?${params}`);
-
-        const json: PaginatedResponse<Impressora> = await res.json();
-
-        if (!cancelled) {
-          setOverviewData(json.data);
-          setOverviewTotal(json.total);
-        }
-      } catch (error) {
-        console.error("[impressoras overview]", error);
-      } finally {
-        if (!cancelled) setOverviewLoading(false);
-      }
-    }
-
-    fetchOverview();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey, localidadeIdFiltro]);
 
   const forumResumo = useForumVinculosResumo("impressoras", data.map(item => item.id));
 
@@ -472,7 +449,7 @@ export default function ImpressorasPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
 
         <input
-          value={search}
+          value={searchInput}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -541,6 +518,8 @@ export default function ImpressorasPage() {
         <ImpressoraOverviewPanel
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
+          attention={pontosAtencao}
           activeFilters={activeOverviewFilters}
           isLoading={overviewLoading}
           onFilter={applyOverviewFilter}
@@ -577,7 +556,7 @@ export default function ImpressorasPage() {
             key={`impressora-${selected.id}`}
             impressora={selected}
             onClose={closeInspect}
-            onRefresh={() => setRefreshKey((k) => k + 1)}
+            onRefresh={refresh}
           />
         )}
 
@@ -585,7 +564,7 @@ export default function ImpressorasPage() {
           <CriarImpressoraModal
             key="criar-impressora"
             onClose={() => setShowCriar(false)}
-            onRefresh={() => setRefreshKey((k) => k + 1)}
+            onRefresh={refresh}
           />
         )}
       </AnimatePresence>

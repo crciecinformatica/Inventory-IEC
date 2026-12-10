@@ -1,7 +1,7 @@
 'use client'
 import { usePermission } from '@/hooks/use-permission'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { useSearchParams } from 'next/navigation'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -15,9 +15,12 @@ import { ColaboradorModal } from '@/components/modals/colaborador-modal'
 import { SetorSelect } from '@/components/modals/setor-select'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { Plus, Search } from 'lucide-react'
-import type { Colaborador, PaginatedResponse } from '@/types'
+import type { Colaborador } from '@/types'
 import { CriarColaboradorModal } from '@/components/modals/criar-colaborador-modal'
 import { useInspectNavigation } from '@/hooks/use-inspect-navigation'
+import { useDebounce } from '@/hooks/use-debounce'
+import { useApiList } from '@/hooks/use-api-list'
+import { isAttentionKind, matchesAttention, usePontosAtencao } from '@/hooks/use-pontos-atencao'
 
 type ActiveOverviewFilter = OverviewFilter & {
   key: string
@@ -48,21 +51,15 @@ export default function ColaboradoresPage() {
   const searchParams = useSearchParams()
   const inspectId = searchParams.get('inspect')
   const { isAdmin, canRequestInventoryChanges } = usePermission()
-  const [data, setData] = useState<Colaborador[]>([])
-  const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(1)
-  const [overviewData, setOverviewData] = useState<Colaborador[]>([])
-  const [overviewTotal, setOverviewTotal] = useState(0)
-  const [overviewLoading, setOverviewLoading] = useState(true)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Colaborador | null>(null)
   const [showCriar, setShowCriar] = useState(false)
-  const [search, setSearch] = useState(searchParams.get('search') || '')
+  const [searchInput, setSearch] = useState(searchParams.get('search') || '')
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300)
   const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(searchParams.get('setor_id'))
   const [localidadeIdFiltro, setLocalidadeIdFiltro] = useState<string | null>(searchParams.get('localidade_id'))
   const [status, setStatus] = useState(searchParams.get('status') || '')
-  const [refreshKey, setRefreshKey] = useState(0)
   const [activeOverviewFilters, setActiveOverviewFilters] = useState<ActiveOverviewFilter[]>([])
   const [overviewFilterLoading, setOverviewFilterLoading] = useState(false)
   const [mobileView, setMobileView] = useState<InventoryMobileView>('registros')
@@ -71,8 +68,9 @@ export default function ColaboradoresPage() {
   const [dir, setDir]   = useState<'asc' | 'desc'>('asc')
   const { openInspect, closeInspect } = useInspectNavigation<Colaborador>(setSelected)
 
-  const fetchData = useCallback(async () => {
-    setLoading(true)
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' })
     if (search) params.set('search', search)
     if (setorIdFiltro) params.set('setor_id', setorIdFiltro)
@@ -80,15 +78,21 @@ export default function ColaboradoresPage() {
     if (status) params.set('status', status)
     if (sort) params.set('sort', sort)
     if (dir) params.set('dir', dir)
-    const res = await fetch(`/api/colaboradores?${params}`)
-    const json: PaginatedResponse<Colaborador> = await res.json()
-    setData(json.data)
-    setTotal(json.total)
-    setTotalPages(json.totalPages)
-    setLoading(false)
+    return `/api/colaboradores?${params}`
   }, [page, search, setorIdFiltro, localidadeIdFiltro, status, sort, dir])
+  const { data, total, totalPages, loading, mutate: mutateList } = useApiList<Colaborador>(listUrl)
 
-  useEffect(() => { void Promise.resolve().then(fetchData) }, [fetchData, refreshKey])
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({ page: '1', limit: '10000', sort: 'nome', dir: 'asc', overview: 'true' })
+    if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
+    return `/api/colaboradores?${params}`
+  }, [localidadeIdFiltro])
+  const { data: overviewData, total: overviewTotal, loading: overviewLoading, mutate: mutateOverview } = useApiList<Colaborador>(overviewUrl)
+
+  function refresh() {
+    void mutateList()
+    void mutateOverview()
+  }
 
   useEffect(() => {
     if (!inspectId) return
@@ -112,6 +116,8 @@ export default function ColaboradoresPage() {
 
     return () => { cancelled = true }
   }, [inspectId])
+
+  const { pontos: pontosAtencao } = usePontosAtencao('colaboradores', overviewData)
 
   const filteredOverviewData = activeOverviewFilters.length > 0
     ? overviewData.filter(item => matchesOverviewFilters(item, activeOverviewFilters))
@@ -197,7 +203,9 @@ export default function ColaboradoresPage() {
       },
     }
 
-    const nextFilter = predicates[filter.kind]
+    const nextFilter = predicates[filter.kind] ?? (isAttentionKind(filter.kind)
+      ? { label: filter.label ?? 'Ponto de atenção', predicate: (item: { id: string }) => matchesAttention(filter.kind, item.id) }
+      : undefined)
     if (!nextFilter) return
     const candidate: ActiveOverviewFilter = {
       ...filter,
@@ -246,36 +254,13 @@ export default function ColaboradoresPage() {
     })
   }, [setorIdFiltro, overviewData])
 
-  useEffect(() => {
-    let cancelled = false
-    async function fetchOverview() {
-      setOverviewLoading(true)
-      try {
-        const params = new URLSearchParams({ page: '1', limit: '10000', sort: 'nome', dir: 'asc', overview: 'true' })
-        if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
-        const res = await fetch(`/api/colaboradores?${params}`)
-        const json: PaginatedResponse<Colaborador> = await res.json()
-        if (!cancelled) {
-          setOverviewData(json.data)
-          setOverviewTotal(json.total)
-        }
-      } catch (error) {
-        console.error('[colaboradores overview]', error)
-      } finally {
-        if (!cancelled) setOverviewLoading(false)
-      }
-    }
-
-    fetchOverview()
-    return () => { cancelled = true }
-  }, [refreshKey, localidadeIdFiltro])
   
   const filters = (
     <>
       <div className="relative flex-1 min-w-[200px]">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
         <input
-          value={search}
+          value={searchInput}
           onChange={(e) => { setSearch(e.target.value); setPage(1) }}
           placeholder="Buscar por nome..."
           className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -322,6 +307,8 @@ export default function ColaboradoresPage() {
         <ColaboradorOverviewPanel
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
+          attention={pontosAtencao}
           metricTotal={overviewMetricTotal}
           metricItems={overviewMetricData}
           activeFilters={activeOverviewFilters}
@@ -354,8 +341,8 @@ export default function ColaboradoresPage() {
         views={INVENTORY_MOBILE_VIEWS}
       />
       <AnimatePresence initial={false}>
-        {selected && <ColaboradorModal key={`colaborador-${selected.id}`} colaborador={selected} onClose={closeInspect} onRefresh={() => setRefreshKey(k => k + 1)}/>}
-        {showCriar && <CriarColaboradorModal key="criar-colaborador" onClose={() => setShowCriar(false)} onRefresh={() => setRefreshKey(k => k + 1)} />}
+        {selected && <ColaboradorModal key={`colaborador-${selected.id}`} colaborador={selected} onClose={closeInspect} onRefresh={refresh}/>}
+        {showCriar && <CriarColaboradorModal key="criar-colaborador" onClose={() => setShowCriar(false)} onRefresh={refresh} />}
       </AnimatePresence>
     </div>
   )

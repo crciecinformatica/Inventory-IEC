@@ -40,15 +40,32 @@ const TIPO_CONFIG: Record<TipoResult, {
   impressora:  { icon: Printer,    color: 'text-amber-600 dark:text-amber-400',    bg: 'bg-amber-50 dark:bg-amber-950/50',   label: 'Impressora'  },
 }
 
-// A API devolve os resultados já ordenados por relevância (match exato
-// primeiro); os grupos seguem a ordem em que cada tipo aparece.
-function groupResults(results: SearchResult[]) {
-  const groups = new Map<TipoResult, SearchResult[]>()
-  for (const r of results) {
-    if (!groups.has(r.tipo)) groups.set(r.tipo, [])
-    groups.get(r.tipo)!.push(r)
+// Destaca o trecho buscado. Prefere uma ocorrência no começo de um "pedaço"
+// (ex.: o ".30" no fim de 10.145.18.30) em vez da primeira que aparecer.
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = query.trim()
+  if (!q) return <>{text}</>
+  const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const hay = fold(text)
+  const needle = fold(q)
+  if (hay.length !== text.length) return <>{text}</>
+
+  let index = -1
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) {
+    if (index === -1) index = i
+    if (i === 0 || !/[0-9a-z]/.test(hay[i - 1])) { index = i; break }
   }
-  return Array.from(groups, ([tipo, items]) => ({ tipo, items }))
+  if (index === -1) return <>{text}</>
+
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="bg-transparent text-blue-600 dark:text-blue-400 font-semibold">
+        {text.slice(index, index + needle.length)}
+      </mark>
+      {text.slice(index + needle.length)}
+    </>
+  )
 }
 
 interface Props {
@@ -156,7 +173,7 @@ export function GlobalSearch({ className = '' }: Props) {
     if (!open || results.length === 0) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIndex(i => Math.min(i + 1, results.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIndex(i => Math.max(i - 1, 0)) }
-    else if (e.key === 'Enter' && activeIndex >= 0) { e.preventDefault(); navigateTo(flatResults[activeIndex]) }
+    else if (e.key === 'Enter' && activeIndex >= 0) { e.preventDefault(); navigateTo(results[activeIndex]) }
   }
 
   function navigateTo(result: SearchResult) {
@@ -178,8 +195,7 @@ export function GlobalSearch({ className = '' }: Props) {
     inputRef.current?.focus()
   }
 
-  const groups = groupResults(results)
-  const flatResults = groups.flatMap(g => g.items)
+  // A API já devolve na ordem de relevância; a lista mostra (e o teclado navega) nessa ordem.
   const canUseDOM = typeof document !== 'undefined'
 
   const dropdown = canUseDOM && open && pos ? createPortal(
@@ -206,57 +222,49 @@ export function GlobalSearch({ className = '' }: Props) {
         </div>
       ) : (
         <div className="max-h-[420px] overflow-y-auto py-2">
-          {groups.map(({ tipo, items }) => {
-            const cfg = TIPO_CONFIG[tipo]
+          {results.map((result, idx) => {
+            const cfg = TIPO_CONFIG[result.tipo]
             const Icon = cfg.icon
+            const isActive = idx === activeIndex
             return (
-              <div key={tipo}>
-                <div className="flex items-center gap-2 px-4 py-1.5">
-                  <Icon className={`w-3 h-3 ${cfg.color}`} />
-                  <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                    {cfg.label}
-                  </span>
+              <button
+                key={`${result.tipo}-${result.id}`}
+                type="button"
+                // FIX: onMouseDown com preventDefault impede que o blur do input
+                // dispare antes do click, garantindo que a navegação sempre ocorra
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => navigateTo(result)}
+                onMouseEnter={() => setActiveIndex(idx)}
+                className={`
+                  w-full text-left flex items-center gap-3 px-4 py-2.5 transition
+                  ${isActive ? 'bg-slate-50 dark:bg-slate-700/60' : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'}
+                `}
+              >
+                <div className={`w-8 h-8 rounded-lg ${cfg.bg} flex items-center justify-center shrink-0`}>
+                  <Icon className={`w-4 h-4 ${cfg.color}`} />
                 </div>
-                {items.map(result => {
-                  const flatIdx = flatResults.indexOf(result)
-                  const isActive = flatIdx === activeIndex
-                  return (
-                    <button
-                      key={result.id}
-                      type="button"
-                      // FIX: onMouseDown com preventDefault impede que o blur do input
-                      // dispare antes do click, garantindo que a navegação sempre ocorra
-                      onMouseDown={e => e.preventDefault()}
-                      onClick={() => navigateTo(result)}
-                      onMouseEnter={() => setActiveIndex(flatIdx)}
-                      className={`
-                        w-full text-left flex items-center gap-3 px-4 py-2.5 transition
-                        ${isActive ? 'bg-slate-50 dark:bg-slate-700/60' : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'}
-                      `}
-                    >
-                      <div className={`w-8 h-8 rounded-lg ${cfg.bg} flex items-center justify-center shrink-0`}>
-                        <Icon className={`w-4 h-4 ${cfg.color}`} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                          {result.label}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                          {result.sub && (
-                            <span className="text-xs text-slate-400 dark:text-slate-500 truncate">{result.sub}</span>
-                          )}
-                          {result.meta && (
-                            <span className="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded">
-                              {result.meta}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <ArrowRight className={`w-3.5 h-3.5 shrink-0 transition ${isActive ? 'text-blue-500' : 'text-slate-300 dark:text-slate-600'}`} />
-                    </button>
-                  )
-                })}
-              </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+                    <Highlight text={result.label} query={query} />
+                  </p>
+                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                    {result.sub && (
+                      <span className="text-xs text-slate-400 dark:text-slate-500 truncate">
+                        <Highlight text={result.sub} query={query} />
+                      </span>
+                    )}
+                    {result.meta && (
+                      <span className="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded">
+                        {result.meta}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span className={`text-[10px] font-semibold uppercase tracking-wider shrink-0 ${cfg.color}`}>
+                  {cfg.label}
+                </span>
+                <ArrowRight className={`w-3.5 h-3.5 shrink-0 transition ${isActive ? 'text-blue-500' : 'text-slate-300 dark:text-slate-600'}`} />
+              </button>
             )
           })}
         </div>
@@ -311,15 +319,11 @@ export function GlobalSearch({ className = '' }: Props) {
           placeholder="Buscar colaboradores, máquinas, ramais..."
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder-slate-400 min-w-0"
         />
-        {query ? (
-          <button type="button" onClick={clear}
+        {query && (
+          <button type="button" onClick={clear} aria-label="Limpar busca"
             className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition shrink-0">
             <X className="w-4 h-4" />
           </button>
-        ) : (
-          <kbd className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-100 dark:bg-slate-700 rounded border border-slate-200 dark:border-slate-600 shrink-0">
-            <span className="text-[11px]">⌘</span>K
-          </kbd>
         )}
       </div>
 

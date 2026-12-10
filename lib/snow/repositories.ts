@@ -9,7 +9,7 @@ const machineInclude = {
   localidade_rel: { select: { nome: true } },
   alocacoes: {
     where: { ativo: true },
-    orderBy: { data_inicio: 'asc' },
+    orderBy: [{ data_inicio: 'asc' }, { created_at: 'asc' }], // empate: quem foi alocado primeiro
     take: 1,
     include: {
       colaborador: {

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import type { Prisma } from '@prisma/client'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
 import { paginarPorRelevancia } from '@/lib/busca-relevancia'
@@ -46,18 +47,23 @@ export async function GET(request: Request) {
 
     const AND: Prisma.impressorasWhereInput[] = []
 
+    // Busca sem exigir acento/pontuação, palavras em qualquer ordem (lib/text-search).
     if (search) {
+      const candidates = await prisma.impressoras.findMany({
+        select: {
+          id: true, modelo: true, fabricante: true, localidade: true, endereco_ip: true, nome_host: true,
+          numero_serie: true, identificador_selb: true,
+          setor_rel: { select: { nome: true } },
+          localidade_rel: { select: { nome: true } },
+        },
+      })
       AND.push({
-        OR: [
-          { modelo:      { contains: search, mode: 'insensitive' } },
-          { fabricante:  { contains: search, mode: 'insensitive' } },
-          { localidade:  { contains: search, mode: 'insensitive' } },
-          { endereco_ip: { contains: search, mode: 'insensitive' } },
-          { numero_serie: { contains: search, mode: 'insensitive' } },
-          { identificador_selb: { contains: search, mode: 'insensitive' } },
-          { setor_rel: { nome: { contains: search, mode: 'insensitive' } } },
-          { localidade_rel: { nome: { contains: search, mode: 'insensitive' } } },
-        ],
+        id: {
+          in: idsMatchingSearch(candidates, i => [
+            i.modelo, i.fabricante, i.localidade, i.endereco_ip, i.nome_host, i.numero_serie, i.identificador_selb,
+            i.setor_rel?.nome, i.localidade_rel?.nome,
+          ], search),
+        },
       })
     }
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import type { Prisma } from '@prisma/client'
 import { ordenarPorRelevancia, paginarPorRelevancia } from '@/lib/busca-relevancia'
@@ -21,7 +22,10 @@ export async function GET(request: Request) {
     const limit   = parseInt(searchParams.get('limit') || '50')
 
     const where: Prisma.setoresWhereInput = {}
-    if (search) where.nome = { contains: search, mode: 'insensitive' }
+    if (search.trim()) {
+      const candidates = await prisma.setores.findMany({ select: { id: true, nome: true } })
+      where.id = { in: idsMatchingSearch(candidates, s => [s.nome], search) }
+    }
     if (ativo !== '') where.ativo = ativo === 'true'
 
     if (all) {

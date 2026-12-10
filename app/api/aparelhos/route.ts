@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { activeAllocationNames, idsMatchingSearch } from '@/lib/text-search'
 import { registrarAuditoria, getAuditSession } from '@/lib/audit'
 import { withLocalidadePadrao } from '@/lib/localidades'
 import { withoutLegacyVirtualFields } from '@/lib/payload'
@@ -39,22 +40,23 @@ export async function GET(request: Request) {
 
     const AND: any[] = []
 
+    // Busca sem exigir acento/pontuação, palavras em qualquer ordem (lib/text-search).
     if (search) {
+      const candidates = await prisma.aparelhos.findMany({
+        select: {
+          id: true, modelo: true, endereco_ip: true, endereco_mac: true,
+          setor_rel: { select: { nome: true } },
+          localidade_rel: { select: { nome: true } },
+          alocacoes: { where: { ativo: true }, select: { colaborador: { select: { nome: true } } } },
+        },
+      })
       AND.push({
-        OR: [
-          { modelo:      { contains: search, mode: 'insensitive' } },
-          { endereco_ip: { contains: search, mode: 'insensitive' } },
-          { setor_rel: { nome: { contains: search, mode: 'insensitive' } } },
-          { localidade_rel: { nome: { contains: search, mode: 'insensitive' } } },
-          {
-            alocacoes: {
-              some: {
-                ativo: true,
-                colaborador: { nome: { contains: search, mode: 'insensitive' } },
-              },
-            },
-          },
-        ],
+        id: {
+          in: idsMatchingSearch(candidates, a => [
+            a.modelo, a.endereco_ip, a.endereco_mac,
+            a.setor_rel?.nome, a.localidade_rel?.nome, ...activeAllocationNames(a.alocacoes),
+          ], search),
+        },
       })
     }
 
@@ -78,7 +80,7 @@ export async function GET(request: Request) {
       alocacoes: {
         where: { ativo: true },
         include: { colaborador: { select: { id: true, nome: true, setor_rel: {select: {nome: true } } } } },
-        orderBy: { data_inicio: 'asc' as const },
+        orderBy: [{ data_inicio: 'asc' as const }, { created_at: 'asc' as const }], // empate: quem foi alocado primeiro
       },
       setor_rel: { select: { id: true, nome: true } },
       localidade_rel: { select: { id: true, nome: true } },

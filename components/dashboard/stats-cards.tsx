@@ -46,7 +46,7 @@ function ProgressBar({ total, alocados, accentColor }: {
   const pctAlocado = total > 0 ? Math.round((alocados / total) * 100) : 0
 
   return (
-    <div className="mt-3 space-y-1.5">
+    <div className="mt-2 space-y-1 xl:mt-3 xl:space-y-1.5">
       {/* Barra */}
       <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
         <div
@@ -226,7 +226,10 @@ export function StatsCards({ stats }: { stats: Stats }) {
   ]
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+    // Abaixo de xl: os 4 cards com barra ficam 4 por linha (2 no celular) e os 3
+    // contadores simples viram uma linha compacta de 3, sem buraco na grade.
+    // Em xl, os 7 dividem uma linha só.
+    <div className="grid grid-cols-12 gap-2 sm:gap-3 xl:grid-cols-7">
       {cards.map((card) => (
         (() => {
           const pctAlocado = card.showProgress && card.alocados !== undefined && card.value > 0
@@ -242,7 +245,8 @@ export function StatsCards({ stats }: { stats: Stats }) {
               aria-busy={pending}
               onClick={(event) => handleCardClick(event, card.href)}
               className={cn(
-                'group relative bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 border-l-2 rounded-xl p-4',
+                'group relative min-w-0 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 border-l-2 rounded-xl',
+                card.showProgress ? 'col-span-6 px-3 py-2.5 sm:col-span-3 xl:col-span-1 xl:p-4' : 'col-span-4 px-3 py-2.5 sm:p-3 xl:col-span-1 xl:p-4',
                 'hover:shadow-sm hover:border-slate-200 dark:hover:border-slate-700 transition-all duration-150',
                 pending && 'cursor-wait border-blue-200 dark:border-blue-800 shadow-sm',
                 card.accentColor,
@@ -253,17 +257,19 @@ export function StatsCards({ stats }: { stats: Stats }) {
           {card.showProgress && card.value > 0 && (
             <OccupancyIndicator pct={pctAlocado} indicator={occupancy} />
           )}
-          <div>
-            <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center mb-3', card.iconBg)}>
+          <div className={cn(card.showProgress ? 'flex items-center gap-2.5 xl:block' : 'sm:flex sm:items-center sm:gap-2.5 xl:block')}>
+            <div className={cn('w-8 h-8 shrink-0 rounded-lg flex items-center justify-center', card.showProgress ? 'xl:mb-3' : 'mb-2 sm:mb-0 xl:mb-3', card.iconBg)}>
               {pending
                 ? <Loader2 className={cn('w-4 h-4 animate-spin', card.iconColor)} />
                 : <card.icon className={cn('w-4 h-4', card.iconColor)} />
               }
             </div>
-            <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none mb-1">
-              {card.value.toLocaleString('pt-BR')}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">{card.label}</p>
+            <div className="min-w-0">
+              <p className={cn('font-bold text-slate-900 dark:text-white tabular-nums leading-none mb-1', 'text-xl xl:text-2xl')}>
+                {card.value.toLocaleString('pt-BR')}
+              </p>
+              <p className={cn('text-[11px] text-slate-500 dark:text-slate-400 leading-snug sm:truncate sm:text-xs xl:whitespace-normal', card.showProgress ? 'whitespace-nowrap' : 'break-words')} title={card.label}>{card.label}</p>
+            </div>
             {pending && (
               <p className="mt-1 text-[10px] font-medium text-blue-500 dark:text-blue-400">
                 Abrindo...

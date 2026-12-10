@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Archive, Check, Download, Eye, FileText, FolderOpen, Loader2, Lock, MessageSquare, Pin, Plus, Search, Settings2, Users } from 'lucide-react'
@@ -10,6 +10,8 @@ import { VinculosSection } from '@/components/forum/vinculos-section'
 import { FORUM_ETIQUETA_CONFIG, FORUM_ETIQUETAS, type ForumEtiqueta } from '@/lib/forum'
 import { formatDate } from '@/lib/utils'
 import { pushInspectHistory } from '@/lib/navigation-context'
+import { useDebounce } from '@/hooks/use-debounce'
+import useSWR from 'swr'
 
 type ForumTopico = {
   id: string
@@ -45,12 +47,10 @@ const filtroLabel: Record<typeof filtros[number], string> = {
 }
 
 export default function ForumPage() {
-  const [data, setData] = useState<ForumTopico[]>([])
-  const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(1)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
+  const [searchInput, setSearch] = useState('')
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300)
   const [filtro, setFiltro] = useState<typeof filtros[number]>('todos')
   const [etiqueta, setEtiqueta] = useState<ForumEtiqueta | ''>('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -59,33 +59,31 @@ export default function ForumPage() {
   const [editingPipelinePastas, setEditingPipelinePastas] = useState(false)
   const [pipelinePastasDraft, setPipelinePastasDraft] = useState<ForumPastaSelecionada[]>([])
   const [savingPipelinePastas, setSavingPipelinePastas] = useState(false)
-  const cancelledRef = useRef(false)
   const reduceMotion = useReducedMotion()
 
-  useEffect(() => {
-    cancelledRef.current = false
-    setLoading(true)
+  // Listagem via SWR: revisitar o fórum mostra o cache na hora e atualiza em segundo plano.
+  const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: '20', filtro })
     if (search) params.set('search', search)
     if (etiqueta) params.set('etiqueta', etiqueta)
-
-    fetch(`/api/forum?${params}`)
-      .then(r => r.json())
-      .then(json => {
-        if (!cancelledRef.current) {
-          const rows = json.data || []
-          setData(rows)
-          setTotal(json.total || 0)
-          setPipelineCounts(json.counts || { all: json.total || 0, etiquetas: {} })
-          setTotalPages(json.totalPages || 1)
-          setSelectedId(current => current && rows.some((item: ForumTopico) => item.id === current) ? current : rows[0]?.id ?? null)
-        }
-      })
-      .catch(console.error)
-      .finally(() => { if (!cancelledRef.current) setLoading(false) })
-
-    return () => { cancelledRef.current = true }
+    return `/api/forum?${params}`
   }, [page, search, filtro, etiqueta])
+  const { data: listJson, isLoading: loading } = useSWR<{
+    data?: ForumTopico[]
+    total?: number
+    totalPages?: number
+    counts?: { all: number; etiquetas: Record<string, number> }
+  }>(listUrl)
+  const data = useMemo(() => listJson?.data ?? [], [listJson])
+  const total = listJson?.total ?? 0
+  const totalPages = listJson?.totalPages ?? 1
+
+  useEffect(() => {
+    if (!listJson) return
+    const rows = listJson.data || []
+    setPipelineCounts(listJson.counts || { all: listJson.total || 0, etiquetas: {} })
+    setSelectedId(current => current && rows.some((item: ForumTopico) => item.id === current) ? current : rows[0]?.id ?? null)
+  }, [listJson])
 
   useEffect(() => {
     if (!etiqueta) {
@@ -223,7 +221,7 @@ export default function ForumPage() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
-                  value={search}
+                  value={searchInput}
                   onChange={event => { setSearch(event.target.value); setPage(1) }}
                   placeholder="Buscar tópicos, ativos, autores ou processos..."
                   className="h-11 w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-4 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"

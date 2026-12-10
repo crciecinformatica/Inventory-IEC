@@ -614,8 +614,9 @@ export function MaquinaModal({ maquina, onClose, onRefresh }: Props) {
    {showDeleteConfirm && (
     <ConfirmDialog
      title="Excluir máquina"
-     description={`Excluir "${maquina.nome_host || maquina.identificador}"? Esta ação não pode ser desfeita.`}
-     onConfirm={() => remove(maquina.id)}
+     description={`Excluir "${maquina.nome_host || maquina.identificador}"? Ele vai para a lixeira (some do inventário, alocações ativas são encerradas) e pode ser restaurado por um administrador.`}
+     onConfirm={reason => remove(maquina.id, reason)}
+     requireReason={isAdmin}
      onCancel={() => setShowDeleteConfirm(false)}
      loading={deleting}
     />

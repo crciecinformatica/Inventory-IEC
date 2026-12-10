@@ -393,7 +393,7 @@ export default function ChecklistsValidacaoPage() {
   ]
 
   const filterActions = (
-    <div className="grid w-full items-end gap-4 lg:grid-cols-[minmax(220px,1fr)_minmax(180px,0.78fr)_minmax(280px,0.95fr)] xl:w-[860px]">
+    <div className="grid w-full items-end gap-4 md:grid-cols-2 xl:w-[860px] xl:grid-cols-[minmax(220px,1fr)_minmax(180px,0.78fr)_minmax(280px,0.95fr)]">
       <SelectFilter
         icon={MapPin}
         label="Localidade"
@@ -411,7 +411,8 @@ export default function ChecklistsValidacaoPage() {
         onChange={value => setPeriodFilter(value as PeriodFilter)}
         options={periodOptions}
       />
-      <label className="min-w-0 space-y-2">
+      {/* Abaixo de 1280px os três filtros não cabem lado a lado: o Status desce para a linha de baixo. */}
+      <label className="min-w-0 space-y-2 md:col-span-2 xl:col-span-1">
         <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">
           <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-blue-500" />
           Status

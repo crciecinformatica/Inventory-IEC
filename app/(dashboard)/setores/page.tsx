@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/tables/data-table'
@@ -10,6 +10,8 @@ import { Search, Plus, Pencil, Trash2, Loader2, MapPin } from 'lucide-react'
 import { toast } from 'sonner'
 import { BoolBadge } from '@/components/dashboard/status-badge'
 import { AnimatedSheetFrame } from '@/components/layout/motion-primitives'
+import { useDebounce } from '@/hooks/use-debounce'
+import { useApiList } from '@/hooks/use-api-list'
 
 interface Setor {
   id: string
@@ -29,13 +31,10 @@ interface Setor {
 }
 
 export default function SetoresPage() {
-  const [data, setData]       = useState<Setor[]>([])
-  const [total, setTotal]     = useState(0)
-  const [totalPages, setTotalPages] = useState(1)
   const [page, setPage]       = useState(1)
-  const [loading, setLoading] = useState(true)
-  const [refreshKey, setRefreshKey] = useState(0)
-  const [search, setSearch]   = useState('')
+  const [searchInput, setSearch]   = useState('')
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300)
   const [ativo, setAtivo]     = useState('')
 
   // Modal de criação/edição
@@ -50,30 +49,15 @@ export default function SetoresPage() {
   const [confirmDelete, setConfirmDelete] = useState<Setor | null>(null)
   const [deleting, setDeleting]           = useState(false)
 
-  const cancelledRef = useRef(false)
-  function refresh() { setRefreshKey(k => k + 1) }
-
-  useEffect(() => {
-    cancelledRef.current = false
-    setLoading(true)
+  // Listagem via SWR (hooks/use-api-list): revisitar a tela mostra o cache na hora.
+  const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: '30' })
     if (search) params.set('search', search)
     if (ativo)  params.set('ativo', ativo)
-
-    fetch(`/api/setores?${params}`)
-      .then(r => r.json())
-      .then(json => {
-        if (!cancelledRef.current) {
-          setData(json.data || [])
-          setTotal(json.total || 0)
-          setTotalPages(json.totalPages || 1)
-        }
-      })
-      .catch(console.error)
-      .finally(() => { if (!cancelledRef.current) setLoading(false) })
-
-    return () => { cancelledRef.current = true }
-  }, [page, search, ativo, refreshKey])
+    return `/api/setores?${params}`
+  }, [page, search, ativo])
+  const { data, total, totalPages, loading, mutate } = useApiList<Setor>(listUrl)
+  function refresh() { void mutate() }
 
   function openCreate() {
     setEditing(null); setFormNome(''); setFormDesc(''); setFormAtivo(true); setShowForm(true)
@@ -183,7 +167,7 @@ export default function SetoresPage() {
     <>
       <div className="relative flex-1 min-w-[200px]">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
+        <input value={searchInput} onChange={e => { setSearch(e.target.value); setPage(1) }}
           placeholder="Buscar setor..." className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" />
       </div>
       <select value={ativo} onChange={e => { setAtivo(e.target.value); setPage(1) }} className={inputCls}>

@@ -1,7 +1,7 @@
 'use client'
 import { usePermission } from '@/hooks/use-permission'
 
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { useSearchParams } from 'next/navigation'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -15,11 +15,13 @@ import { ForumLinkedIndicator, useForumVinculosResumo } from '@/components/forum
 import { RamalModal } from '@/components/modals/ramal-modal'
 import { CriarRamalModal } from '@/components/modals/criar-ramal-modal'
 import { Search, Plus } from 'lucide-react'
-import type { Ramal, PaginatedResponse } from '@/types'
+import type { Ramal } from '@/types'
 import { SetorSelect } from '@/components/modals/setor-select'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { useInspectNavigation } from '@/hooks/use-inspect-navigation'
 import { UltimaRevisaoButton } from '@/components/checklists/ultima-revisao-popup'
+import { useApiList } from '@/hooks/use-api-list'
+import { isAttentionKind, matchesAttention, usePontosAtencao } from '@/hooks/use-pontos-atencao'
 
 type ActiveOverviewFilter = OverviewFilter & {
   key: string
@@ -60,8 +62,6 @@ function missing(value: unknown) {
 function hasMissingRamalData(item: Ramal) {
   return [
     item.numero_ramal,
-    item.prefixo_telefonico,
-    item.senha_acesso,
     item.setor_nome,
   ].some(missing)
 }
@@ -92,18 +92,10 @@ export default function RamaisPage() {
   const searchParams = useSearchParams()
   const inspectId = searchParams.get('inspect')
 
-  const [data, setData] = useState<Ramal[]>([])
-  const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(1)
-  const [overviewData, setOverviewData] = useState<Ramal[]>([])
-  const [overviewTotal, setOverviewTotal] = useState(0)
-  const [overviewLoading, setOverviewLoading] = useState(true)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Ramal | null>(null)
   const { openInspect, closeInspect } = useInspectNavigation<Ramal>(setSelected)
   const [showCriar, setShowCriar] = useState(false)
-  const [refreshKey, setRefreshKey] = useState(0)
   const [activeOverviewFilters, setActiveOverviewFilters] = useState<ActiveOverviewFilter[]>([])
   const [overviewFilterLoading, setOverviewFilterLoading] = useState(false)
   const [mobileView, setMobileView] = useState<InventoryMobileView>('registros')
@@ -120,9 +112,51 @@ export default function RamaisPage() {
 
   const debouncedSearch = useDebounce(search, 400)
 
-  const cancelledRef = useRef(false)
 
-  function refresh() { setRefreshKey(k => k + 1) }
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: '20',
+      sort,
+      dir,
+    })
+    if (debouncedSearch)        params.set('search',        debouncedSearch)
+    if (disponibilidade) params.set('disponibilidade', disponibilidade)
+    if (setorIdFiltro)     params.set('setor_id',     setorIdFiltro)
+    if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
+    if (fila !== '')   params.set('fila',          fila)
+    if (alocacao)      params.set('alocacao',      alocacao)
+    if (whatsappFiltro) params.set('whatsapp', whatsappFiltro)
+
+    return `/api/ramais?${params}`
+  }, [page, debouncedSearch, disponibilidade, fila, alocacao, sort, dir, whatsappFiltro, setorIdFiltro, localidadeIdFiltro])
+  const { data, total, totalPages, loading, mutate: mutateList } =
+    useApiList<Ramal>(listUrl)
+
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: '1',
+      limit: '10000',
+      sort: 'numero_ramal',
+      dir: 'asc',
+    })
+    if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
+    return `/api/ramais?${params}`
+  }, [localidadeIdFiltro])
+  const {
+    data: overviewData,
+    total: overviewTotal,
+    loading: overviewLoading,
+    mutate: mutateOverview,
+  } = useApiList<Ramal>(overviewUrl)
+
+  function refresh() {
+    void mutateList()
+    void mutateOverview()
+  }
+
   const forumResumo = useForumVinculosResumo('ramais', data.map(item => item.id))
 
   const columns = useMemo<ColumnDef<Ramal, unknown>[]>(() => [
@@ -206,75 +240,11 @@ export default function RamaisPage() {
     },
   ], [forumResumo])
 
-  useEffect(() => {
-    cancelledRef.current = false
-    setLoading(true)
 
-    async function fetchData() {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: '20',
-        sort,
-        dir,
-      })
-      if (debouncedSearch)        params.set('search',        debouncedSearch)
-      if (disponibilidade) params.set('disponibilidade', disponibilidade)
-      if (setorIdFiltro)     params.set('setor_id',     setorIdFiltro)
-      if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
-      if (fila !== '')   params.set('fila',          fila)
-      if (alocacao)      params.set('alocacao',      alocacao)
-      if (whatsappFiltro) params.set('whatsapp', whatsappFiltro)
 
-      try {
-        const res = await fetch(`/api/ramais?${params}`)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const json: PaginatedResponse<Ramal> = await res.json()
-        if (!cancelledRef.current) {
-          setData(json.data)
-          setTotal(json.total)
-          setTotalPages(json.totalPages)
-        }
-      } catch (err) {
-        console.error('[ramais page]', err)
-      } finally {
-        if (!cancelledRef.current) setLoading(false)
-      }
-    }
+  const { pontos: pontosAtencao } = usePontosAtencao('ramais', overviewData)
 
-    fetchData()
-    return () => { cancelledRef.current = true }
-  }, [page, debouncedSearch, disponibilidade, fila, alocacao, sort, dir, whatsappFiltro, refreshKey, setorIdFiltro, localidadeIdFiltro])
 
-  useEffect(() => {
-    let cancelled = false
-    setOverviewLoading(true)
-
-    async function fetchOverview() {
-      try {
-        const params = new URLSearchParams({
-          page: '1',
-          limit: '10000',
-          sort: 'numero_ramal',
-          dir: 'asc',
-        })
-        if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
-        const res = await fetch(`/api/ramais?${params}`)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const json: PaginatedResponse<Ramal> = await res.json()
-        if (!cancelled) {
-          setOverviewData(json.data)
-          setOverviewTotal(json.total)
-        }
-      } catch (err) {
-        console.error('[ramais overview]', err)
-      } finally {
-        if (!cancelled) setOverviewLoading(false)
-      }
-    }
-
-    fetchOverview()
-    return () => { cancelled = true }
-  }, [refreshKey, localidadeIdFiltro])
 
   const filteredOverviewData = activeOverviewFilters.length > 0
     ? overviewData.filter(item => matchesOverviewFilters(item, activeOverviewFilters))
@@ -339,7 +309,9 @@ export default function RamaisPage() {
         predicate: (item) => getRamalSetor(item) === filter.value,
       },
     }
-    const nextFilter = predicates[filter.kind]
+    const nextFilter = predicates[filter.kind] ?? (isAttentionKind(filter.kind)
+      ? { label: filter.label ?? 'Ponto de atenção', predicate: (item: { id: string }) => matchesAttention(filter.kind, item.id) }
+      : undefined)
     if (!nextFilter) return
     const candidate: ActiveOverviewFilter = {
       ...filter,
@@ -504,6 +476,8 @@ export default function RamaisPage() {
           title="Ramais"
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
+          attention={pontosAtencao}
           accentClassName="bg-emerald-500"
           activeFilters={activeOverviewFilters}
           isLoading={overviewLoading}

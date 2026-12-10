@@ -1,7 +1,7 @@
 'use client'
 
 import { forwardRef } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 
@@ -24,18 +24,17 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
 
   if (reduceMotion) return <>{children}</>
 
+  // Sem mode="wait": antes a página nova esperava a antiga sumir (~180 ms de tela vazia a cada
+  // clique). Agora a nova entra direto com um fade curto, só opacity/transform (GPU).
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={pathname}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.18, ease }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={pathname}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease }}
+    >
+      {children}
+    </motion.div>
   )
 }
 

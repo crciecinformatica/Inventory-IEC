@@ -590,8 +590,9 @@ export function NotebookModal({ notebook, onClose, onRefresh }: Props) {
    {showDeleteConfirm && (
     <ConfirmDialog
      title="Excluir notebook"
-     description={`Excluir "${notebook.modelo}"? Esta ação não pode ser desfeita.`}
-     onConfirm={() => remove(notebook.id)}
+     description={`Excluir "${notebook.modelo}"? Ele vai para a lixeira (some do inventário, alocações ativas são encerradas) e pode ser restaurado por um administrador.`}
+     onConfirm={reason => remove(notebook.id, reason)}
+     requireReason={isAdmin}
      onCancel={() => setShowDeleteConfirm(false)}
      loading={deleting}
     />

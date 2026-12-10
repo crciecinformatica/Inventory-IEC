@@ -361,6 +361,7 @@ export default function MovimentacoesPage() {
         <option value="CREATE">Criação</option>
         <option value="UPDATE">Edição</option>
         <option value="DELETE">Exclusão</option>
+        <option value="RESTAURAR">Restauração</option>
         <option value="ALOCAR">Alocação</option>
         <option value="DESALOCAR">Desalocação</option>
         <option value="EDITAR_ALOCACAO">Edição de Alocação</option>

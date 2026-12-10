@@ -13,6 +13,7 @@ export type AuditAction =
   | 'APROVAR'
   | 'REJEITAR'
   | 'RECUSAR'
+  | 'RESTAURAR'
 
 export const TABELA_LABELS: Record<string, string> = {
   maquinas: 'Máquinas',
@@ -22,6 +23,7 @@ export const TABELA_LABELS: Record<string, string> = {
   ramais: 'Ramais',
   racks: 'Racks',
   colaboradores: 'Colaboradores',
+  monitores: 'Monitores',
   solicitacoes: 'Solicitações',
   alocacoes_maquinas: 'Alocações de Máquinas',
   alocacoes_notebooks: 'Alocações de Notebooks',

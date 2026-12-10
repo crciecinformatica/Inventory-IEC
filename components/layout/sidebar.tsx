@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import { useState, useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react'
-import {
+import { Trash2,
   LayoutDashboard, Users, Monitor, MonitorCheck, Laptop, Smartphone, Printer,
   Phone, Server, ScrollText, ChevronLeft,
   PanelLeftOpen, LogOut, Menu, X, UserCog, Loader2,
@@ -35,6 +35,8 @@ type NavGroup = {
 }
 
 const primaryNavItem: NavItem = { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }
+
+const OPEN_GROUPS_STORAGE_KEY = 'crc-sidebar-open-groups'
 
 const navGroups: NavGroup[] = [
   {
@@ -80,6 +82,7 @@ const navGroups: NavGroup[] = [
       { href: '/movimentacoes', label: 'Auditoria', icon: ScrollText },
       { href: '/pedidos', label: 'Pedidos', icon: GitPullRequest },
       { href: '/snow', label: 'Snow', icon: FileSpreadsheet },
+      { href: '/lixeira', label: 'Lixeira', icon: Trash2, adminOnly: true },
     ],
   },
   {
@@ -119,9 +122,36 @@ export function Sidebar() {
   const [pendingPedidosCount, setPendingPedidosCount] = useState(0)
   const [pendingSnowCount, setPendingSnowCount] = useState(0)
   const previousPathnameRef = useRef(pathname)
-  const [openGroup, setOpenGroup] = useState<string | null>(() => {
-    return navGroups.find(group => group.items.some(item => isNavItemActive(pathname, item.href)))?.label ?? 'Alocações'
+  // Vários grupos podem ficar abertos ao mesmo tempo; abrir um não fecha os outros.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
+    return new Set([navGroups.find(group => group.items.some(item => isNavItemActive(pathname, item.href)))?.label ?? 'Alocações'])
   })
+  const toggleGroup = (label: string) => setOpenGroups(prev => {
+    const next = new Set(prev)
+    if (next.has(label)) next.delete(label)
+    else next.add(label)
+    return next
+  })
+  // Lembra os grupos abertos entre recargas/sessões (localStorage). Lido depois de montar
+  // para o HTML do servidor e o do cliente baterem na hidratação.
+  const openGroupsLoadedRef = useRef(false)
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(OPEN_GROUPS_STORAGE_KEY) ?? 'null')
+      if (Array.isArray(saved)) {
+        const valid = saved.filter((label): label is string => typeof label === 'string' && navGroups.some(group => group.label === label))
+        const active = navGroups.find(group => group.items.some(item => isNavItemActive(window.location.pathname, item.href)))?.label
+        const timeout = window.setTimeout(() => setOpenGroups(new Set(active ? [...valid, active] : valid)), 0)
+        openGroupsLoadedRef.current = true
+        return () => window.clearTimeout(timeout)
+      }
+    } catch { /* storage indisponível ou corrompido: fica o padrão */ }
+    openGroupsLoadedRef.current = true
+  }, [])
+  useEffect(() => {
+    if (!openGroupsLoadedRef.current) return
+    try { window.localStorage.setItem(OPEN_GROUPS_STORAGE_KEY, JSON.stringify([...openGroups])) } catch { /* ignora */ }
+  }, [openGroups])
 
   const perfil = session?.user?.perfil
   const canManageUsers = perfil === 'admin' || perfil === 'dev'
@@ -205,7 +235,7 @@ export function Sidebar() {
     const activeGroup = navGroups.find(group => group.items.some(item => isNavItemActive(pathname, item.href)))?.label
     if (!activeGroup) return
 
-    const timeout = window.setTimeout(() => setOpenGroup(activeGroup), 0)
+    const timeout = window.setTimeout(() => setOpenGroups(prev => prev.has(activeGroup) ? prev : new Set(prev).add(activeGroup)), 0)
     return () => window.clearTimeout(timeout)
   }, [pathname])
 
@@ -282,7 +312,7 @@ export function Sidebar() {
           </span>
         )}
         {!isCollapsed && href === '/snow' && pendingSnowCount > 0 && (
-          <span className="ml-auto min-w-5 rounded-full bg-cyan-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
+          <span className="ml-auto min-w-5 rounded-full bg-cyan-700 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
             {pendingSnowCount > 99 ? '99+' : pendingSnowCount}
           </span>
         )}
@@ -314,7 +344,7 @@ export function Sidebar() {
             const activeItem = items.find(item => isNavItemActive(pathname, item.href))
             const GroupIcon = activeItem?.icon ?? group.icon
             const groupPending = items.some(item => pendingHref === item.href)
-            const expanded = openGroup === group.label
+            const expanded = openGroups.has(group.label)
             const groupPedidosCount = group.label === 'Serviços' ? pendingPedidosCount : 0
             const groupSnowCount = group.label === 'Serviços' ? pendingSnowCount : 0
 
@@ -322,11 +352,13 @@ export function Sidebar() {
               <>
                 <button
                   type="button"
-                  onClick={() => setOpenGroup(expanded ? null : group.label)}
+                  // Recolhida, a barra não abre grupos: o menu flutuante (hover/foco) mostra os itens.
+                  onClick={isCollapsed ? undefined : () => toggleGroup(group.label)}
                   aria-label={isCollapsed ? group.label : undefined}
+                  aria-expanded={isCollapsed ? undefined : expanded}
                   className={cn(
                     'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-all relative',
-                    groupActive || expanded
+                    groupActive || (expanded && !isCollapsed)
                       ? 'bg-slate-800 text-white'
                       : 'text-slate-400 hover:text-white hover:bg-slate-700/60',
                     groupPending && 'cursor-wait',
@@ -348,7 +380,7 @@ export function Sidebar() {
                             </span>
                           )}
                           {groupSnowCount > 0 && (
-                            <span className="min-w-5 rounded-full bg-cyan-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
+                            <span className="min-w-5 rounded-full bg-cyan-700 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
                               {groupSnowCount > 99 ? '99+' : groupSnowCount}
                             </span>
                           )}
@@ -370,10 +402,10 @@ export function Sidebar() {
                       className={cn(
                         'absolute right-1 top-1 h-4 min-w-4 rounded-full px-1 text-center text-[9px] font-bold leading-4 text-white',
                         groupPedidosCount > 0 && groupSnowCount > 0
-                          ? 'bg-[linear-gradient(90deg,#3b82f6_0_50%,#06b6d4_50%_100%)]'
+                          ? 'bg-[linear-gradient(90deg,#3b82f6_0_50%,#0e7490_50%_100%)]'
                           : groupPedidosCount > 0
                             ? 'bg-blue-500'
-                            : 'bg-cyan-500'
+                            : 'bg-cyan-700'
                       )}
                     >
                       {groupPedidosCount + groupSnowCount > 9 ? '9+' : groupPedidosCount + groupSnowCount}
@@ -390,7 +422,7 @@ export function Sidebar() {
                 {isCollapsed && (
                   <div
                     data-sidebar-flyout
-                    className="absolute left-full top-0 z-50 hidden pl-3 group-hover:block"
+                    className="absolute left-full top-0 z-50 hidden pl-3 group-hover:block group-has-[:focus-visible]:block"
                   >
                     <span className="absolute left-0 top-0 h-full w-3" />
                     <div className="w-56 rounded-lg border border-slate-700/70 bg-slate-950 p-2 shadow-2xl shadow-slate-950/40">
@@ -546,7 +578,7 @@ export function Sidebar() {
         onClick={handleSidebarBlankClick}
         className={cn(
           'sidebar hidden lg:flex flex-col h-screen bg-slate-900 text-white transition-all duration-300 shrink-0',
-          collapsed ? 'w-14 overflow-visible' : 'w-56'
+          collapsed ? 'w-14 overflow-visible' : 'w-60'
         )}
       >
         {renderNavContent()}

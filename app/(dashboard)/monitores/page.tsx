@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
@@ -32,6 +32,10 @@ import { useSolicitacaoInventarioConfirm } from '@/components/solicitacoes-inven
 import { writePendingInspectPreview } from '@/lib/navigation-context'
 import { updatePedidoMaloteAfterSubmit, withPedidoMaloteContext } from '@/lib/solicitacoes-inventario-client'
 import { UltimaRevisaoButton } from '@/components/checklists/ultima-revisao-popup'
+import { useDebounce } from '@/hooks/use-debounce'
+import { useApiList } from '@/hooks/use-api-list'
+import { isAttentionKind, matchesAttention, usePontosAtencao } from '@/hooks/use-pontos-atencao'
+import { ExcluirRegistroButton } from '@/components/modals/excluir-registro-button'
 
 type MonitorRow = {
   id: string
@@ -93,13 +97,6 @@ type MachineOption = {
   setor_nome?: string | null
   localidade_id?: string | null
   localidade_nome?: string | null
-}
-
-type PaginatedResponse<T> = {
-  data: T[]
-  total: number
-  page: number
-  totalPages: number
 }
 
 type ActiveOverviewFilter = OverviewFilter & {
@@ -373,6 +370,14 @@ function MonitorInspectModal({ monitor, onChanged, onClose }: { monitor: Monitor
               {[monitor.marca, monitor.modelo, monitor.status_text ?? 'ativo'].filter(Boolean).join(' · ') || 'Sem detalhes cadastrados'}
             </p>
           </div>
+          <div className="flex shrink-0 items-center gap-2">
+          <ExcluirRegistroButton
+            endpoint={`/api/monitores/${monitor.id}`}
+            nome={monitorTitle(monitor)}
+            tipo="monitor"
+            onDeleted={() => { onChanged(); onClose() }}
+            className="h-10 w-10 rounded-xl px-0 py-0"
+          />
           <button
             type="button"
             onClick={onClose}
@@ -381,6 +386,7 @@ function MonitorInspectModal({ monitor, onChanged, onClose }: { monitor: Monitor
           >
             <X className="h-5 w-5" />
           </button>
+          </div>
         </header>
 
         <div className="max-h-[calc(88vh-92px)] overflow-y-auto p-5">
@@ -479,16 +485,8 @@ function MonitorInspectModal({ monitor, onChanged, onClose }: { monitor: Monitor
 }
 
 export default function MonitoresPage() {
-  const [data, setData] = useState<MonitorRow[]>([])
-  const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(1)
-  const [overviewData, setOverviewData] = useState<MonitorRow[]>([])
-  const [overviewTotal, setOverviewTotal] = useState(0)
-  const [overviewLoading, setOverviewLoading] = useState(true)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<MonitorRow | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
   const searchParams = useSearchParams()
   const inspectId = searchParams.get('inspect')
   const { openInspect, closeInspect } = useInspectNavigation<MonitorRow>(setSelected)
@@ -496,7 +494,9 @@ export default function MonitoresPage() {
   const [overviewFilterLoading, setOverviewFilterLoading] = useState(false)
   const [mobileView, setMobileView] = useState<InventoryMobileView>('registros')
 
-  const [search, setSearch] = useState('')
+  const [searchInput, setSearch] = useState('')
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300)
   const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(null)
   const [localidadeIdFiltro, setLocalidadeIdFiltro] = useState<string | null>(null)
   const [status, setStatus] = useState('')
@@ -505,73 +505,56 @@ export default function MonitoresPage() {
   const [sort, setSort] = useState('criado_em')
   const [dir, setDir] = useState<'asc' | 'desc'>('desc')
 
-  const refresh = useCallback(() => setRefreshKey(key => key + 1), [])
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: '20',
+      sort,
+      dir,
+    })
+    if (search) params.set('search', search)
+    if (setorIdFiltro) params.set('setor_id', setorIdFiltro)
+    if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
+    if (status) params.set('status', status)
+    if (origem) params.set('origem', origem)
+    if (alocacao) params.set('alocacao', alocacao)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    async function fetchData() {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: '20',
-        sort,
-        dir,
-      })
-      if (search) params.set('search', search)
-      if (setorIdFiltro) params.set('setor_id', setorIdFiltro)
-      if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
-      if (status) params.set('status', status)
-      if (origem) params.set('origem', origem)
-      if (alocacao) params.set('alocacao', alocacao)
+    return `/api/monitores?${params}`
+  }, [page, search, setorIdFiltro, localidadeIdFiltro, status, origem, alocacao, sort, dir])
+  const { data, total, totalPages, loading, mutate: mutateList } =
+    useApiList<MonitorRow>(listUrl)
 
-      try {
-        const res = await fetch(`/api/monitores?${params}`)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const json: PaginatedResponse<MonitorRow> = await res.json()
-        if (!cancelled) {
-          setData(json.data)
-          setTotal(json.total)
-          setTotalPages(json.totalPages)
-        }
-      } catch (error) {
-        console.error('[monitores page]', error)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    fetchData()
-    return () => { cancelled = true }
-  }, [page, search, setorIdFiltro, localidadeIdFiltro, status, origem, alocacao, sort, dir, refreshKey])
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: '1',
+      limit: '10000',
+      sort: 'patrimonio',
+      dir: 'asc',
+    })
+    if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
+    return `/api/monitores?${params}`
+  }, [localidadeIdFiltro])
+  const {
+    data: overviewData,
+    total: overviewTotal,
+    loading: overviewLoading,
+    mutate: mutateOverview,
+  } = useApiList<MonitorRow>(overviewUrl)
 
-  useEffect(() => {
-    let cancelled = false
-    setOverviewLoading(true)
-    async function fetchOverview() {
-      try {
-        const params = new URLSearchParams({ page: '1', limit: '10000', sort: 'patrimonio', dir: 'asc' })
-        if (localidadeIdFiltro) params.set('localidade_id', localidadeIdFiltro)
-        const res = await fetch(`/api/monitores?${params}`)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const json: PaginatedResponse<MonitorRow> = await res.json()
-        if (!cancelled) {
-          setOverviewData(json.data)
-          setOverviewTotal(json.total)
-        }
-      } catch (error) {
-        console.error('[monitores overview]', error)
-      } finally {
-        if (!cancelled) setOverviewLoading(false)
-      }
-    }
-    fetchOverview()
-    return () => { cancelled = true }
-  }, [refreshKey, localidadeIdFiltro])
+  function refresh() {
+    void mutateList()
+    void mutateOverview()
+  }
 
   useEffect(() => {
     if (!inspectId || data.length === 0) return
     const found = data.find(item => item.id === inspectId)
     if (found) setSelected(found)
   }, [inspectId, data])
+
+  const { pontos: pontosAtencao } = usePontosAtencao('monitores', overviewData)
 
   const filteredOverviewData = activeOverviewFilters.length > 0
     ? overviewData.filter(item => matchesOverviewFilters(item, activeOverviewFilters))
@@ -602,7 +585,9 @@ export default function MonitoresPage() {
         predicate: item => (item.setor_nome ?? 'Sem setor') === filter.value,
       },
     }
-    const nextFilter = predicates[filter.kind]
+    const nextFilter = predicates[filter.kind] ?? (isAttentionKind(filter.kind)
+      ? { label: filter.label ?? 'Ponto de atenção', predicate: (item: { id: string }) => matchesAttention(filter.kind, item.id) }
+      : undefined)
     if (!nextFilter) return
     const candidate: ActiveOverviewFilter = {
       ...filter,
@@ -742,7 +727,7 @@ export default function MonitoresPage() {
       <div className="relative min-w-[260px] flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
-          value={search}
+          value={searchInput}
           onChange={event => { setSearch(event.target.value); setPage(1) }}
           placeholder="Patrimônio, marca, tamanho ou máquina..."
           className={`${inputCls} w-full pl-9`}
@@ -805,6 +790,8 @@ export default function MonitoresPage() {
           title="Monitores"
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
+          attention={pontosAtencao}
           accentClassName="bg-blue-600"
           activeFilters={activeOverviewFilters}
           isLoading={overviewLoading}

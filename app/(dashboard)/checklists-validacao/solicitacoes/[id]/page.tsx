@@ -1900,6 +1900,7 @@ export default function ChecklistSolicitacaoPage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.98 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
+            data-floating-bottom-bar
             className="fixed bottom-4 left-3 right-3 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-2xl border border-emerald-200 bg-white p-3 shadow-2xl shadow-slate-950/20 dark:border-emerald-900 dark:bg-slate-900 sm:bottom-6 sm:left-auto sm:right-6 sm:mx-0"
           >
             <motion.span

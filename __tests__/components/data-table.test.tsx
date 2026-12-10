@@ -230,7 +230,7 @@ describe('DataTable - Tabela de Dados', () => {
       expect(screen.getByText('Nenhum registro encontrado.')).toBeInTheDocument()
     })
 
-    test('deve exibir emoji de busca quando vazio', () => {
+    test('deve exibir o ícone X_X quando vazio', () => {
       const { container } = render(
         <DataTable
           {...defaultProps}
@@ -238,7 +238,7 @@ describe('DataTable - Tabela de Dados', () => {
         />
       )
 
-      expect(container.textContent).toContain('🔍')
+      expect(container.querySelector('svg circle')).toBeInTheDocument()
     })
 
     test('deve ter colSpan correto na mensagem vazia', () => {
@@ -255,10 +255,13 @@ describe('DataTable - Tabela de Dados', () => {
   })
 
   describe('Loading State', () => {
-    test('deve renderizar skeleton rows quando carregando', () => {
+    // Skeleton só no primeiro carregamento (sem linhas). Recarregando com linhas
+    // na tela (próxima página, busca), as linhas ficam visíveis e esmaecidas.
+    test('deve renderizar skeleton rows quando carregando sem dados', () => {
       const { container } = render(
         <DataTable
           {...defaultProps}
+          data={[]}
           isLoading={true}
         />
       )
@@ -272,6 +275,7 @@ describe('DataTable - Tabela de Dados', () => {
       const { container } = render(
         <DataTable
           {...defaultProps}
+          data={[]}
           isLoading={true}
         />
       )
@@ -284,6 +288,7 @@ describe('DataTable - Tabela de Dados', () => {
       const { container } = render(
         <DataTable
           {...defaultProps}
+          data={[]}
           isLoading={true}
         />
       )
@@ -291,6 +296,20 @@ describe('DataTable - Tabela de Dados', () => {
       const firstRow = container.querySelector('tbody tr')
       const cells = firstRow?.querySelectorAll('td')
       expect(cells?.length).toBe(4) // 4 colunas
+    })
+
+    test('deve manter as linhas atuais (sem skeleton) ao recarregar com dados', () => {
+      const { container } = render(
+        <DataTable
+          {...defaultProps}
+          isLoading={true}
+        />
+      )
+
+      expect(container.querySelectorAll('.animate-pulse').length).toBe(0)
+      expect(container.querySelectorAll('tbody tr').length).toBe(defaultProps.data.length)
+      expect(container.querySelector('[role="progressbar"]')).not.toBeNull()
+      expect(container.querySelector('tbody')?.className).toContain('opacity-60')
     })
   })
 

@@ -327,8 +327,9 @@ export function AparelhoModal({ aparelho, onClose, onRefresh }: Props) {
       {showDeleteConfirm && (
         <ConfirmDialog
           title="Excluir aparelho"
-          description={`Excluir "${aparelho.modelo}"? Esta ação não pode ser desfeita.`}
-          onConfirm={() => remove(aparelho.id)}
+          description={`Excluir "${aparelho.modelo}"? Ele vai para a lixeira (some do inventário, alocações ativas são encerradas) e pode ser restaurado por um administrador.`}
+          onConfirm={reason => remove(aparelho.id, reason)}
+     requireReason={isAdmin}
           onCancel={() => setShowDeleteConfirm(false)}
           loading={deleting}
         />

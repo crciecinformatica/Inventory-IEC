@@ -9,6 +9,7 @@ const ACAO_COLORS: Record<string, string> = {
   ALOCAR:          'bg-violet-500',
   DESALOCAR:       'bg-orange-500',
   EDITAR_ALOCACAO: 'bg-amber-500',
+  RESTAURAR:       'bg-cyan-500',
 }
 
 const ACAO_LABELS: Record<string, string> = {
@@ -18,6 +19,7 @@ const ACAO_LABELS: Record<string, string> = {
   ALOCAR:          'Alocação',
   DESALOCAR:       'Desalocação',
   EDITAR_ALOCACAO: 'Ed. Alocação',
+  RESTAURAR:       'Restauração',
 }
 
 const TABELAS_LABELS: Record<string, string> = {

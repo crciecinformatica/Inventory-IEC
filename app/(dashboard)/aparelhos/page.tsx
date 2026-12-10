@@ -20,11 +20,14 @@ import { SetorSelect } from "@/components/modals/setor-select";
 import { LocalidadeSelect } from "@/components/modals/localidade-select";
 import { Search, Plus } from "lucide-react";
 import { mapTipoAparelho } from "@/lib/utils";
-import type { Aparelho, PaginatedResponse } from "@/types";
+import type { Aparelho } from "@/types";
 import { CriarAparelhoModal } from "@/components/modals/criar-aparelho-modal";
 import { useSearchParams } from "next/navigation";
 import { useInspectNavigation } from "@/hooks/use-inspect-navigation";
 import { UltimaRevisaoButton } from "@/components/checklists/ultima-revisao-popup";
+import { useDebounce } from "@/hooks/use-debounce";
+import { useApiList } from "@/hooks/use-api-list";
+import { isAttentionKind, matchesAttention, usePontosAtencao } from '@/hooks/use-pontos-atencao';
 
 type ActiveOverviewFilter = OverviewFilter & {
   key: string;
@@ -159,19 +162,9 @@ const baseColumns: ColumnDef<Aparelho>[] = [
 export default function AparelhosPage() {
   const { isAdmin, canRequestInventoryChanges } = usePermission();
 
-  const [data, setData] = useState<Aparelho[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
-  const [overviewData, setOverviewData] = useState<
-    Aparelho[]
-  >([]);
-  const [overviewTotal, setOverviewTotal] = useState(0);
-  const [overviewLoading, setOverviewLoading] =
-    useState(true);
 
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
 
   const [selected, setSelected] =
     useState<Aparelho | null>(null);
@@ -179,7 +172,6 @@ export default function AparelhosPage() {
     useInspectNavigation<Aparelho>(setSelected);
 
   const [showCriar, setShowCriar] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
 
   const searchParams = useSearchParams();
   const inspectId = searchParams.get("inspect");
@@ -192,7 +184,9 @@ export default function AparelhosPage() {
   const [mobileView, setMobileView] = useState<InventoryMobileView>("registros");
 
   // Filtros
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearch] = useState("");
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300);
 
   const [setorIdFiltro, setSetorIdFiltro] = useState<
     string | null
@@ -214,132 +208,50 @@ export default function AparelhosPage() {
     "asc",
   );
 
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "20",
+      sort,
+      dir,
+    });
+    if (search) params.set("search", search);
+    if (setorIdFiltro) params.set("setor_id", setorIdFiltro);
+    if (localidadeIdFiltro) params.set("localidade_id", localidadeIdFiltro);
+    if (status !== "") params.set("status", status);
+    if (chip !== "") params.set("chip", chip);
+    if (alocacao) params.set("alocacao", alocacao);
+
+    return `/api/aparelhos?${params}`;
+  }, [page, search, setorIdFiltro, localidadeIdFiltro, status, chip, alocacao, sort, dir]);
+  const { data, total, totalPages, loading, mutate: mutateList } =
+    useApiList<Aparelho>(listUrl);
+
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: "10000",
+      sort: "modelo",
+      dir: "asc",
+    });
+    if (localidadeIdFiltro) params.set("localidade_id", localidadeIdFiltro);
+    return `/api/aparelhos?${params}`;
+  }, [localidadeIdFiltro]);
+  const {
+    data: overviewData,
+    total: overviewTotal,
+    loading: overviewLoading,
+    mutate: mutateOverview,
+  } = useApiList<Aparelho>(overviewUrl);
+
   function refresh() {
-    setRefreshKey((k) => k + 1);
+    void mutateList();
+    void mutateOverview();
   }
 
-  useEffect(() => {
-    let cancelled = false;
-
-    setLoading(true);
-
-    async function fetchData() {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "20",
-        sort,
-        dir,
-      });
-
-      if (search) params.set("search", search);
-
-      if (setorIdFiltro)
-        params.set("setor_id", setorIdFiltro);
-
-      if (localidadeIdFiltro)
-        params.set(
-          "localidade_id",
-          localidadeIdFiltro,
-        );
-
-      if (status !== "")
-        params.set("status", status);
-
-      if (chip !== "") params.set("chip", chip);
-
-      if (alocacao)
-        params.set("alocacao", alocacao);
-
-      try {
-        const res = await fetch(
-          `/api/aparelhos?${params}`,
-        );
-
-        if (!res.ok)
-          throw new Error(`HTTP ${res.status}`);
-
-        const json: PaginatedResponse<Aparelho> =
-          await res.json();
-
-        if (!cancelled) {
-          setData(json.data);
-          setTotal(json.total);
-          setTotalPages(json.totalPages);
-        }
-      } catch (err) {
-        console.error("[aparelhos page]", err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    fetchData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    page,
-    search,
-    setorIdFiltro,
-    localidadeIdFiltro,
-    status,
-    chip,
-    alocacao,
-    sort,
-    dir,
-    refreshKey,
-  ]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    setOverviewLoading(true);
-
-    async function fetchOverview() {
-      try {
-        const params = new URLSearchParams({
-          page: "1",
-          limit: "10000",
-          sort: "modelo",
-          dir: "asc",
-        });
-
-        if (localidadeIdFiltro) {
-          params.set(
-            "localidade_id",
-            localidadeIdFiltro,
-          );
-        }
-
-        const res = await fetch(
-          `/api/aparelhos?${params}`,
-        );
-
-        if (!res.ok)
-          throw new Error(`HTTP ${res.status}`);
-
-        const json: PaginatedResponse<Aparelho> =
-          await res.json();
-
-        if (!cancelled) {
-          setOverviewData(json.data);
-          setOverviewTotal(json.total);
-        }
-      } catch (err) {
-        console.error("[aparelhos overview]", err);
-      } finally {
-        if (!cancelled)
-          setOverviewLoading(false);
-      }
-    }
-
-    fetchOverview();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey, localidadeIdFiltro]);
+  const { pontos: pontosAtencao } = usePontosAtencao('aparelhos', overviewData);
 
   const filteredOverviewData =
     activeOverviewFilters.length > 0
@@ -491,7 +403,9 @@ export default function AparelhosPage() {
       },
     };
 
-    const nextFilter = predicates[filter.kind];
+    const nextFilter = predicates[filter.kind] ?? (isAttentionKind(filter.kind)
+      ? { label: filter.label ?? 'Ponto de atenção', predicate: (item: { id: string }) => matchesAttention(filter.kind, item.id) }
+      : undefined);
 
     if (!nextFilter) return;
 
@@ -624,7 +538,7 @@ export default function AparelhosPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
 
         <input
-          value={search}
+          value={searchInput}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -789,6 +703,8 @@ export default function AparelhosPage() {
           title="Aparelhos"
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
+          attention={pontosAtencao}
           accentClassName="bg-cyan-500"
           activeFilters={activeOverviewFilters}
           isLoading={overviewLoading}

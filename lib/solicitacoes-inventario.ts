@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { ehTabelaComExclusao, excluirLogicamente } from '@/lib/exclusao-logica'
 import { descricaoDiff, registrarAuditoria, type AuditAction } from '@/lib/audit'
 import { withoutLegacyVirtualFields } from '@/lib/payload'
 import { deleteArquivo } from '@/lib/supabase-storage'
@@ -708,6 +709,19 @@ export function sanitizeSolicitacoesInventarioResponse<T extends SolicitacaoInve
   return solicitacoes.map(sanitizeSolicitacaoInventarioResponse)
 }
 
+/** Texto do primeiro comentário de um pedido (formato livre: string ou objeto com texto). */
+function primeiroComentario(comentarios: unknown): string | null {
+  const lista = Array.isArray(comentarios) ? comentarios : comentarios ? [comentarios] : []
+  for (const item of lista) {
+    if (typeof item === 'string' && item.trim()) return item.trim()
+    if (item && typeof item === 'object') {
+      const texto = Object.values(item as Record<string, unknown>).find(value => typeof value === 'string' && value.trim().length > 3 && !/^\d{4}-\d{2}-\d{2}T/.test(value))
+      if (typeof texto === 'string') return texto.trim()
+    }
+  }
+  return null
+}
+
 export async function aplicarSolicitacaoInventario(
   solicitacao: SolicitacaoInventarioAplicavel,
   reviewer: { usuario_id: string | null; usuario_nome: string | null },
@@ -809,7 +823,14 @@ export async function aplicarSolicitacaoInventario(
     auditAction = recurso.alocacao ? 'EDITAR_ALOCACAO' : 'UPDATE'
   } else if (acao === 'DELETE') {
     if (!recursoId) throw new Error('recurso_id é obrigatório para exclusão')
-    resultado = await delegate.delete({ where: { id: recursoId } })
+    if (ehTabelaComExclusao(tipoRecurso)) {
+      // Exclusão aprovada também vai para a lixeira (nada é apagado de verdade);
+      // o comentário do pedido vira a justificativa.
+      resultado = (anterior ?? { id: recursoId }) as Record<string, unknown>
+      await excluirLogicamente(tipoRecurso, recursoId, reviewer.usuario_nome, primeiroComentario(solicitacao.comentarios) ?? 'Exclusão aprovada via solicitação')
+    } else {
+      resultado = await delegate.delete({ where: { id: recursoId } })
+    }
     auditAction = 'DELETE'
   } else if (acao === 'DEALLOCATE') {
     if (!recursoId) throw new Error('recurso_id é obrigatório para desalocação')

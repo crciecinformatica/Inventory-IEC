@@ -138,11 +138,13 @@ describe('hooks/useCrud', () => {
       const { result } = renderHook(() => useCrud('aparelhos'))
 
       await act(async () => {
-        await result.current.remove('123')
+        await result.current.remove('123', 'Equipamento descartado')
       })
 
       expect(global.fetch).toHaveBeenCalledWith('/api/aparelhos/123', {
         method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ justificativa: 'Equipamento descartado' }),
       })
     })
 
@@ -155,7 +157,7 @@ describe('hooks/useCrud', () => {
         await result.current.remove('1')
       })
 
-      expect(toast.success).toHaveBeenCalledWith('Registro excluído com sucesso!')
+      expect(toast.success).toHaveBeenCalledWith('Registro enviado para a lixeira.')
     })
 
     it('deve chamar onSuccess callback após deleção bem-sucedida', async () => {

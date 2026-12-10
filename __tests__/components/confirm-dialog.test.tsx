@@ -135,7 +135,7 @@ describe('ConfirmDialog - Modal de Confirmação', () => {
       }
     })
 
-    test('deve chamar callback apenas uma vez por clique', () => {
+    test('deve confirmar uma vez só mesmo com cliques repetidos', () => {
       const onConfirm = jest.fn()
 
       render(
@@ -150,7 +150,8 @@ describe('ConfirmDialog - Modal de Confirmação', () => {
       fireEvent.click(confirmButton)
       fireEvent.click(confirmButton)
 
-      expect(onConfirm).toHaveBeenCalledTimes(2)
+      // Proteção contra spam: cliques repetidos confirmam uma vez só.
+      expect(onConfirm).toHaveBeenCalledTimes(1)
     })
 
     test('não deve chamar callback quando loading=true', () => {
@@ -406,7 +407,7 @@ describe('ConfirmDialog - Modal de Confirmação', () => {
       expect(screen.getByText(/Linha 1/)).toBeInTheDocument()
     })
 
-    test('deve permitir múltiplos cliques quando não está em loading', async () => {
+    test('deve ignorar cliques repetidos mesmo fora de loading', async () => {
       const onConfirm = jest.fn()
 
       render(
@@ -423,7 +424,8 @@ describe('ConfirmDialog - Modal de Confirmação', () => {
       fireEvent.click(confirmButton)
       fireEvent.click(confirmButton)
 
-      expect(onConfirm).toHaveBeenCalledTimes(3)
+      // Spam de cliques: só o primeiro confirma.
+      expect(onConfirm).toHaveBeenCalledTimes(1)
     })
 
     test('deve manter estado correto com múltiplas re-renderizações', () => {

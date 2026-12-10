@@ -5,6 +5,37 @@ import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { NextResponse } from 'next/server'
 
+type UsuarioSessao = { id: string; nome: string; email: string; perfil: string | null }
+
+/**
+ * O callback `jwt` roda em toda chamada de getServerSession (cada rota de API e
+ * cada página do servidor) e relê o usuário no banco para pegar perfil/nome
+ * atualizados. Guardamos essa leitura por 60 s por e-mail: troca de perfil ou
+ * desativação continua valendo em até 1 minuto, sem uma consulta extra por
+ * requisição. `esquecerUsuarioSessao` limpa na hora quando o próprio admin
+ * altera o usuário (app/api/admin/usuarios/[id]).
+ */
+const USUARIO_SESSAO_TTL_MS = 60_000
+const usuarioSessaoCache = new Map<string, { expira: number; usuario: UsuarioSessao | null }>()
+
+async function buscarUsuarioSessao(email: string): Promise<UsuarioSessao | null> {
+  const agora = Date.now()
+  const emCache = usuarioSessaoCache.get(email)
+  if (emCache && emCache.expira > agora) return emCache.usuario
+
+  const usuario = await prisma.usuarios.findUnique({
+    where: { email, ativo: true },
+    select: { id: true, nome: true, email: true, perfil: true },
+  })
+  if (usuarioSessaoCache.size > 500) usuarioSessaoCache.clear()
+  usuarioSessaoCache.set(email, { expira: agora + USUARIO_SESSAO_TTL_MS, usuario })
+  return usuario
+}
+
+export function esquecerUsuarioSessao(...emails: Array<string | null | undefined>) {
+  for (const email of emails) if (email) usuarioSessaoCache.delete(email)
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -42,10 +73,7 @@ export const authOptions: NextAuthOptions = {
         token.name = user.name
         token.email = user.email
       } else if (token.email) {
-        const usuario = await prisma.usuarios.findUnique({
-          where: { email: token.email as string, ativo: true },
-          select: { id: true, nome: true, email: true, perfil: true },
-        })
+        const usuario = await buscarUsuarioSessao(token.email as string)
         if (usuario) {
           token.id = usuario.id
           token.name = usuario.nome

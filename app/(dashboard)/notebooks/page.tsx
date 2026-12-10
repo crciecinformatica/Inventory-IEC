@@ -2,7 +2,7 @@
 
 import { usePermission } from "@/hooks/use-permission";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AnimatePresence } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
@@ -29,8 +29,11 @@ import { Search, Plus } from "lucide-react";
 
 import { useInspectNavigation } from "@/hooks/use-inspect-navigation";
 
-import type { Notebook, PaginatedResponse } from "@/types";
+import type { Notebook } from "@/types";
 import { UltimaRevisaoButton } from "@/components/checklists/ultima-revisao-popup";
+import { useDebounce } from "@/hooks/use-debounce";
+import { useApiList } from "@/hooks/use-api-list";
+import { isAttentionKind, matchesAttention, usePontosAtencao } from '@/hooks/use-pontos-atencao';
 
 type ActiveOverviewFilter = OverviewFilter & {
   key: string;
@@ -81,7 +84,6 @@ function hasMissingNotebookData(item: Notebook) {
     item.memoria,
     item.armazenamento,
     item.numero_patrimonio,
-    item.data_revisao,
     item.setor_nome,
   ].some(
     (value) =>
@@ -97,22 +99,14 @@ export default function NotebooksPage() {
   const searchParams = useSearchParams();
   const inspectId = searchParams.get("inspect");
 
-  const [data, setData] = useState<Notebook[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
-  const [overviewData, setOverviewData] = useState<Notebook[]>([]);
-  const [overviewTotal, setOverviewTotal] = useState(0);
-  const [overviewLoading, setOverviewLoading] = useState(true);
 
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
 
   const [selected, setSelected] = useState<Notebook | null>(null);
   const { openInspect, closeInspect } =
     useInspectNavigation<Notebook>(setSelected);
   const [showCriar, setShowCriar] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
 
   const [activeOverviewFilters, setActiveOverviewFilters] = useState<
     ActiveOverviewFilter[]
@@ -123,7 +117,9 @@ export default function NotebooksPage() {
   const [mobileView, setMobileView] = useState<InventoryMobileView>("registros");
 
   // filtros
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearch] = useState("");
+  // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
+  const search = useDebounce(searchInput, 300);
   const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(
     searchParams.get("setor_id"),
   );
@@ -139,13 +135,9 @@ export default function NotebooksPage() {
   const [sort, setSort] = useState("modelo");
   const [dir, setDir] = useState<"asc" | "desc">("asc");
 
-  const cancelledRef = useRef(false);
-
-  function refresh() {
-    setRefreshKey((k) => k + 1);
-  }
-
-  const fetchData = useCallback(async () => {
+  // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
+  // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  const listUrl = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
       limit: "20",
@@ -162,27 +154,7 @@ export default function NotebooksPage() {
     if (fabricante) params.set("fabricante", fabricante);
     if (alocacao) params.set("alocacao", alocacao);
 
-    try {
-      const res = await fetch(`/api/notebooks?${params}`);
-
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-
-      const json: PaginatedResponse<Notebook> = await res.json();
-
-      if (!cancelledRef.current) {
-        setData(json.data);
-        setTotal(json.total);
-        setTotalPages(json.totalPages);
-      }
-    } catch (err) {
-      console.error("[notebooks page]", err);
-    } finally {
-      if (!cancelledRef.current) {
-        setLoading(false);
-      }
-    }
+    return `/api/notebooks?${params}`;
   }, [
     page,
     search,
@@ -194,65 +166,36 @@ export default function NotebooksPage() {
     sort,
     dir,
   ]);
+  const { data, total, totalPages, loading, mutate: mutateList } =
+    useApiList<Notebook>(listUrl);
 
-  useEffect(() => {
-    cancelledRef.current = false;
+  const overviewUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: "10000",
+      sort: "modelo",
+      dir: "asc",
+    });
 
-    setLoading(true);
-
-    fetchData();
-
-    return () => {
-      cancelledRef.current = true;
-    };
-  }, [fetchData, refreshKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    setOverviewLoading(true);
-
-    async function fetchOverview() {
-      try {
-        const params = new URLSearchParams({
-          page: "1",
-          limit: "10000",
-          sort: "modelo",
-          dir: "asc",
-        });
-
-        if (localidadeIdFiltro) {
-          params.set("localidade_id", localidadeIdFiltro);
-        }
-
-        const res = await fetch(`/api/notebooks?${params}`);
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const json: PaginatedResponse<Notebook> =
-          await res.json();
-
-        if (!cancelled) {
-          setOverviewData(json.data);
-          setOverviewTotal(json.total);
-        }
-      } catch (err) {
-        console.error("[notebooks overview]", err);
-      } finally {
-        if (!cancelled) {
-          setOverviewLoading(false);
-        }
-      }
+    if (localidadeIdFiltro) {
+      params.set("localidade_id", localidadeIdFiltro);
     }
 
-    fetchOverview();
+    return `/api/notebooks?${params}`;
+  }, [localidadeIdFiltro]);
+  const {
+    data: overviewData,
+    total: overviewTotal,
+    loading: overviewLoading,
+    mutate: mutateOverview,
+  } = useApiList<Notebook>(overviewUrl);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey, localidadeIdFiltro]);
+  function refresh() {
+    void mutateList();
+    void mutateOverview();
+  }
+
+  const { pontos: pontosAtencao } = usePontosAtencao('notebooks', overviewData);
 
   const filteredOverviewData =
     activeOverviewFilters.length > 0
@@ -379,7 +322,9 @@ export default function NotebooksPage() {
       },
     };
 
-    const nextFilter = predicates[filter.kind];
+    const nextFilter = predicates[filter.kind] ?? (isAttentionKind(filter.kind)
+      ? { label: filter.label ?? 'Ponto de atenção', predicate: (item: { id: string }) => matchesAttention(filter.kind, item.id) }
+      : undefined);
 
     if (!nextFilter) return;
 
@@ -698,7 +643,7 @@ export default function NotebooksPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
 
         <input
-          value={search}
+          value={searchInput}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -844,6 +789,8 @@ export default function NotebooksPage() {
           title="Notebooks"
           total={overviewPanelTotal}
           items={overviewPanelData}
+          facetItems={overviewData}
+          attention={pontosAtencao}
           accentClassName="bg-violet-500"
           activeFilters={
             activeOverviewFilters

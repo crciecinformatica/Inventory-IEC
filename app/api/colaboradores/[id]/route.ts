@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { excluirLogicamente, lerJustificativa, justificativaObrigatoria } from '@/lib/exclusao-logica'
 import {
   registrarAuditoria,
   getAuditSession,
@@ -168,6 +169,10 @@ export async function DELETE(
 
   if (denied) return denied
 
+  const justificativa = await lerJustificativa(request)
+
+  if (!justificativa) return justificativaObrigatoria()
+
   const { id } = await params
   const { usuario_id, usuario_nome } =
     await getAuditSession()
@@ -177,9 +182,12 @@ export async function DELETE(
       where: { id },
     })
 
-  await prisma.colaboradores.delete({
-    where: { id },
-  })
+  if (!anterior) {
+    return NextResponse.json({ error: 'Registro não encontrado' }, { status: 404 })
+  }
+  // Exclusão lógica (lib/exclusao-logica): encerra alocações ativas e manda para a
+  // lixeira; a linha fica no banco para histórico e restauração.
+  await excluirLogicamente('colaboradores', id, usuario_nome ?? null, justificativa)
 
   const anteriorEnriquecido =
     await enrichAuditSnapshot(anterior as any)
@@ -188,7 +196,7 @@ export async function DELETE(
     tabela: 'colaboradores',
     registro_id: id,
     acao: 'DELETE',
-    descricao: `Colaborador "${anterior?.nome ?? id}" excluído`,
+    descricao: `Colaborador "${anterior?.nome ?? id}" excluído (lixeira) — Justificativa: ${justificativa}`,
     dados_anteriores:
       anteriorEnriquecido as any,
     usuario_id,
