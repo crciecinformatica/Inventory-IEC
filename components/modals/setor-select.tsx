@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, X, Loader2, MapPin } from 'lucide-react'
+import { Search, X, Loader2, MapPin, Check } from 'lucide-react'
 
 interface SetorOption {
   id: string
@@ -16,6 +16,8 @@ interface Props {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Vários itens: value/onChange usam ids separados por vírgula. */
+  multiple?: boolean
 }
 
 interface DropdownPos {
@@ -30,7 +32,10 @@ export function SetorSelect({
   placeholder = 'Selecionar setor...',
   disabled = false,
   className = '',
+  multiple = false,
 }: Props) {
+  const ids = value ? value.split(',').filter(Boolean) : []
+  const [nomesPorId, setNomesPorId] = useState<Record<string, string>>({})
   const [setores, setSetores] = useState<SetorOption[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -44,24 +49,26 @@ export function SetorSelect({
   const [nomeResolvido, setNomeResolvido] = useState<{ id: string; nome: string } | null>(null)
 
   // Valor vindo de fora (ex.: ?setor_id= na URL) antes da lista ser carregada:
-  // busca o nome uma vez para o campo não mostrar só o placeholder.
+  // busca os nomes uma vez para o campo não mostrar só o placeholder.
   useEffect(() => {
-    if (!value || setores.some(s => s.id === value) || nomeResolvido?.id === value) return
+    if (!value || ids.every(id => nomesPorId[id]) || nomeResolvido?.id === value) return
     let cancelado = false
     fetch('/api/setores?all=true')
       .then(res => (res.ok ? res.json() : []))
       .then((lista: SetorOption[]) => {
-        const achado = Array.isArray(lista) ? lista.find(s => s.id === value) : undefined
-        if (!cancelado && achado) setNomeResolvido({ id: achado.id, nome: achado.nome })
+        if (cancelado || !Array.isArray(lista)) return
+        setNomesPorId(prev => ({ ...prev, ...Object.fromEntries(lista.map(x => [x.id, x.nome])) }))
+        setNomeResolvido({ id: value, nome: '' })
       })
       .catch(() => {})
     return () => { cancelado = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, setores, nomeResolvido])
 
-  const selectedNome = value
-    ? setores.find(s => s.id === value)?.nome
-      ?? (nomeResolvido?.id === value ? nomeResolvido.nome : null)
-    : null
+  const nomes = ids.map(id => nomesPorId[id]).filter(Boolean)
+  const selectedNome = nomes.length === 0
+    ? null
+    : nomes.length > 2 ? `${nomes.length} setores` : nomes.join(' + ')
 
   function calcPos() {
     if (!triggerRef.current) return
@@ -103,7 +110,9 @@ export function SetorSelect({
         if (search) params.set('search', search)
         const res = await fetch(`/api/setores?${params}`)
         const json = await res.json()
-        setSetores(Array.isArray(json) ? json : [])
+        const lista: SetorOption[] = Array.isArray(json) ? json : []
+        setSetores(lista)
+        setNomesPorId(prev => ({ ...prev, ...Object.fromEntries(lista.map(x => [x.id, x.nome])) }))
       } catch {
         setSetores([])
       } finally {
@@ -165,11 +174,17 @@ export function SetorSelect({
               <button
                 key={s.id}
                 type="button"
-                onClick={() => { onChange(s.id, s.nome); handleClose() }}
+                onClick={() => {
+                  if (!multiple) { onChange(s.id, s.nome); handleClose(); return }
+                  const proximo = ids.includes(s.id)
+                    ? ids.filter(id => id !== s.id)
+                    : [...ids, s.id]
+                  onChange(proximo.length ? proximo.join(',') : null, null)
+                }}
                 className={`
                   w-full text-left px-3 py-2.5 text-sm flex items-center gap-2
                   hover:bg-slate-50 dark:hover:bg-slate-700 transition
-                  ${value === s.id
+                  ${ids.includes(s.id)
                     ? 'text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20'
                     : 'text-slate-700 dark:text-slate-200'
                   }
@@ -177,6 +192,7 @@ export function SetorSelect({
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                 <span className="truncate">{s.nome}</span>
+                {multiple && ids.includes(s.id) && <Check className="ml-auto w-3.5 h-3.5 shrink-0" />}
               </button>
             ))
           )}

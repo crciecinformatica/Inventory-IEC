@@ -400,6 +400,7 @@ export default function RacksPage() {
       </div>
 
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={(id) => {
           setSetorIdFiltro(id);
@@ -409,6 +410,7 @@ export default function RacksPage() {
       />
 
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={(id) => {
           setLocalidadeIdFiltro(id);

@@ -394,6 +394,7 @@ export default function RamaisPage() {
 
     {/* Setor */}
     <SetorSelect
+      multiple
      value={setorIdFiltro}
      onChange={(value) => {
       setSetorIdFiltro(value);
@@ -403,6 +404,7 @@ export default function RamaisPage() {
     />
 
     <LocalidadeSelect
+      multiple
      value={localidadeIdFiltro}
      onChange={(value) => {
       setLocalidadeIdFiltro(value); setSetorIdFiltro(null); setPage(1);

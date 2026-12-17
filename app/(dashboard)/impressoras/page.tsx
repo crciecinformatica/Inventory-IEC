@@ -464,6 +464,7 @@ export default function ImpressorasPage() {
       </div>
 
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={(value) => {
           setSetorIdFiltro(value);
@@ -473,6 +474,7 @@ export default function ImpressorasPage() {
       />
 
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={(value) => {
           setLocalidadeIdFiltro(value);

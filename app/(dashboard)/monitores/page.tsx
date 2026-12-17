@@ -738,12 +738,14 @@ export default function MonitoresPage() {
         />
       </div>
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={id => { setSetorIdFiltro(id); setPage(1) }}
         placeholder="Filtrar por setor..."
         className="min-w-[210px]"
       />
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={id => { setLocalidadeIdFiltro(id); setPage(1) }}
         placeholder="Filtrar por localidade..."

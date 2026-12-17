@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, MapPin, Search, X } from 'lucide-react'
+import { Check, Loader2, MapPin, Search, X } from 'lucide-react'
 
 interface LocalidadeOption {
   id: string
@@ -16,6 +16,8 @@ interface Props {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Vários itens: value/onChange usam ids separados por vírgula. */
+  multiple?: boolean
 }
 
 interface DropdownPos {
@@ -30,7 +32,10 @@ export function LocalidadeSelect({
   placeholder = 'Selecionar localidade...',
   disabled = false,
   className = '',
+  multiple = false,
 }: Props) {
+  const ids = value ? value.split(',').filter(Boolean) : []
+  const [nomesPorId, setNomesPorId] = useState<Record<string, string>>({})
   const [localidades, setLocalidades] = useState<LocalidadeOption[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -41,9 +46,10 @@ export function LocalidadeSelect({
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const selectedNome = value
-    ? localidades.find(localidade => localidade.id === value)?.nome ?? null
-    : null
+  const nomes = ids.map(id => nomesPorId[id]).filter(Boolean)
+  const selectedNome = nomes.length === 0
+    ? null
+    : nomes.length > 2 ? `${nomes.length} localidades` : nomes.join(' + ')
 
   function calcPos() {
     if (!triggerRef.current) return
@@ -83,7 +89,9 @@ export function LocalidadeSelect({
         if (search) params.set('search', search)
         const res = await fetch(`/api/localidades?${params}`)
         const json = await res.json()
-        setLocalidades(Array.isArray(json) ? json : [])
+        const lista: LocalidadeOption[] = Array.isArray(json) ? json : []
+        setLocalidades(lista)
+        setNomesPorId(prev => ({ ...prev, ...Object.fromEntries(lista.map(l => [l.id, l.nome])) }))
       } catch {
         setLocalidades([])
       } finally {
@@ -139,11 +147,17 @@ export function LocalidadeSelect({
               <button
                 key={localidade.id}
                 type="button"
-                onClick={() => { onChange(localidade.id, localidade.nome); handleClose() }}
+                onClick={() => {
+                  if (!multiple) { onChange(localidade.id, localidade.nome); handleClose(); return }
+                  const proximo = ids.includes(localidade.id)
+                    ? ids.filter(id => id !== localidade.id)
+                    : [...ids, localidade.id]
+                  onChange(proximo.length ? proximo.join(',') : null, null)
+                }}
                 className={`
                   flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm transition
                   hover:bg-slate-50 dark:hover:bg-slate-700
-                  ${value === localidade.id
+                  ${ids.includes(localidade.id)
                     ? 'bg-blue-50/50 text-blue-600 dark:bg-blue-950/20 dark:text-blue-400'
                     : 'text-slate-700 dark:text-slate-200'
                   }
@@ -151,6 +165,7 @@ export function LocalidadeSelect({
               >
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span className="truncate">{localidade.nome}</span>
+                {multiple && ids.includes(localidade.id) && <Check className="ml-auto h-3.5 w-3.5 shrink-0" />}
               </button>
             ))
           )}

@@ -15,8 +15,8 @@ export async function GET(request: Request) {
   const page = Math.max(1, Number(searchParams.get('page') || 1))
   const limit = Math.max(1, Math.min(10000, Number(searchParams.get('limit') || 20)))
   const search = (searchParams.get('search') || '').trim()
-  const setorId = searchParams.get('setor_id') || ''
-  const localidadeId = searchParams.get('localidade_id') || ''
+  const setorIds = (searchParams.get('setor_id') || '').split(',').map(v => v.trim()).filter(Boolean)
+  const localidadeIds = (searchParams.get('localidade_id') || '').split(',').map(v => v.trim()).filter(Boolean)
   const status = searchParams.get('status') || ''
   const origem = searchParams.get('origem') || ''
   const alocacao = searchParams.get('alocacao') || ''
@@ -54,21 +54,21 @@ export async function GET(request: Request) {
       },
     })
   }
-  if (setorId) {
+  if (setorIds.length) {
     where.AND.push({
       alocacoes: {
         some: {
           ativo: true,
           OR: [
-            { setor_id: setorId },
-            { maquina: { setor_id: setorId } },
+            { setor_id: { in: setorIds } },
+            { maquina: { setor_id: { in: setorIds } } },
           ],
         },
       },
     })
   }
-  if (localidadeId) {
-    where.AND.push({ alocacoes: { some: { ativo: true, maquina: { localidade_id: localidadeId } } } })
+  if (localidadeIds.length) {
+    where.AND.push({ alocacoes: { some: { ativo: true, maquina: { localidade_id: { in: localidadeIds } } } } })
   }
   if (status) where.AND.push({ status })
   if (origem === 'checklist') where.AND.push({ criado_via_checklist: true })

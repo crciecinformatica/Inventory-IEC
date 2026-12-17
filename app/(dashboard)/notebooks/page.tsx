@@ -659,6 +659,7 @@ export default function NotebooksPage() {
       </div>
 
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={(value) => {
           setSetorIdFiltro(value);
@@ -668,6 +669,7 @@ export default function NotebooksPage() {
       />
 
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={(value) => {
           setLocalidadeIdFiltro(value);
