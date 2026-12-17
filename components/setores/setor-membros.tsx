@@ -9,18 +9,17 @@ export const TIPOS = [
   { chave: 'colaboradores', label: 'Colaboradores' },
   { chave: 'maquinas', label: 'Máquinas' },
   { chave: 'notebooks', label: 'Notebooks' },
-  { chave: 'aparelhos', label: 'Aparelhos' },
-  { chave: 'impressoras', label: 'Impressoras' },
   { chave: 'ramais', label: 'Ramais' },
   { chave: 'racks', label: 'Racks' },
 ] as const
+const SINGULAR: Record<string, string> = { colaboradores: 'Colaborador', maquinas: 'Máquina', notebooks: 'Notebook', ramais: 'Ramal', racks: 'Rack' }
 export type TipoChave = (typeof TIPOS)[number]['chave']
 
 export interface MembroEscolhido { tipo: TipoChave; id: string; rotulo: string; setor_nome: string | null }
 interface Opcao { id: string; rotulo: string; setor_id: string | null; setor_nome: string | null }
 interface Previa { tipo: TipoChave; id: string; rotulo: string; setor_id: string | null; setor_nome: string | null; motivo: 'selecionado' | 'vinculado'; ja_no_setor: boolean }
 
-export interface NovaAlocacaoEscolhida { colaborador_id: string; colaborador_nome: string; tipo: 'maquinas' | 'notebooks' | 'aparelhos' | 'ramais'; item_id: string; item_rotulo: string }
+export interface NovaAlocacaoEscolhida { colaborador_id: string; colaborador_nome: string; tipo: 'maquinas' | 'notebooks' | 'ramais'; item_id: string; item_rotulo: string }
 interface Liberada { id: string; colaborador_nome: string; item_rotulo: string }
 
 interface Props {
@@ -31,11 +30,13 @@ interface Props {
   /** Setor que está sendo editado (itens que já estão nele ficam de fora do aviso de troca). */
   setorId?: string | null
   levarVinculados: boolean
+  excluidos: string[]
+  onExcluidosChange: (valor: string[]) => void
   onLevarVinculadosChange: (valor: boolean) => void
 }
 
 /** Escolha de colaboradores e itens para pôr no setor; mostra o que já está em outro setor e o que vai junto por vínculo. */
-export function SetorMembros({ value, onChange, setorId, levarVinculados, onLevarVinculadosChange, novas, onNovasChange }: Props) {
+export function SetorMembros({ value, onChange, setorId, levarVinculados, onLevarVinculadosChange, excluidos, onExcluidosChange, novas, onNovasChange }: Props) {
   const [tipo, setTipo] = useState<TipoChave>('colaboradores')
   const [busca, setBusca] = useState('')
   const [aberto, setAberto] = useState(false)
@@ -43,6 +44,7 @@ export function SetorMembros({ value, onChange, setorId, levarVinculados, onLeva
   const [carregando, setCarregando] = useState(false)
   const [previa, setPrevia] = useState<Previa[]>([])
   const [liberadas, setLiberadas] = useState<Liberada[]>([])
+  const [equipamentos, setEquipamentos] = useState<Previa[]>([])
   const buscaDebounced = useDebounce(busca, 250)
 
   useEffect(() => {
@@ -58,23 +60,22 @@ export function SetorMembros({ value, onChange, setorId, levarVinculados, onLeva
 
   const chaveSelecao = useMemo(() => value.map(v => `${v.tipo}:${v.id}`).join(','), [value])
   useEffect(() => {
-    if (!value.length) { setPrevia([]); setLiberadas([]); return }
+    if (!value.length) { setPrevia([]); setLiberadas([]); setEquipamentos([]); return }
     let cancelado = false
     const membros: Record<string, string[]> = {}
     for (const v of value) (membros[v.tipo] ??= []).push(v.id)
     fetch('/api/setores/membros', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ membros, setor_id: setorId ?? null, levar_vinculados: levarVinculados }),
+      body: JSON.stringify({ membros, setor_id: setorId ?? null, levar_vinculados: levarVinculados, excluir_vinculados: excluidos }),
     })
       .then(r => (r.ok ? r.json() : { plano: [] }))
-      .then(j => { if (!cancelado) { setPrevia(j.plano ?? []); setLiberadas(j.liberacoes ?? []) } })
+      .then(j => { if (!cancelado) { setPrevia(j.plano ?? []); setLiberadas(j.liberacoes ?? []); setEquipamentos(j.equipamentos ?? []) } })
     return () => { cancelado = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveSelecao, setorId, levarVinculados])
+  }, [chaveSelecao, setorId, levarVinculados, excluidos])
 
   const escolhidos = new Set(value.map(v => `${v.tipo}:${v.id}`))
-  const vinculados = previa.filter(p => p.motivo === 'vinculado')
   const trocas = previa.filter(p => p.setor_id && !p.ja_no_setor)
 
   return (
@@ -136,7 +137,7 @@ export function SetorMembros({ value, onChange, setorId, levarVinculados, onLeva
       {value.length > 0 && (
         <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
           <input type="checkbox" checked={levarVinculados} onChange={e => onLevarVinculadosChange(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
-          <span>Levar também os equipamentos alocados aos colaboradores escolhidos (máquinas, notebooks, aparelhos, ramais).</span>
+          <span>Levar também os equipamentos alocados aos colaboradores escolhidos (máquinas, notebooks, ramais).</span>
         </label>
       )}
       {value.some(v => v.tipo === 'colaboradores') && (
@@ -154,11 +155,21 @@ export function SetorMembros({ value, onChange, setorId, levarVinculados, onLeva
           <span>{trocas.length === 1 ? '1 registro está em outro setor e será movido' : `${trocas.length} registros estão em outros setores e serão movidos`}: {trocas.slice(0, 4).map(t => `${t.rotulo} (de ${t.setor_nome ?? 'outro setor'})`).join(', ')}{trocas.length > 4 ? ` e mais ${trocas.length - 4}` : ''}.</span>
         </p>
       )}
-      {vinculados.length > 0 && (
-        <p className="flex items-start gap-2 rounded-lg bg-blue-500/10 p-2.5 text-xs text-blue-700 dark:text-blue-300">
-          <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>Vão junto por estarem alocados: {vinculados.slice(0, 5).map(v => v.rotulo).join(', ')}{vinculados.length > 5 ? ` e mais ${vinculados.length - 5}` : ''}.</span>
-        </p>
+      {levarVinculados && equipamentos.length > 0 && (
+        <div role="group" aria-label="Equipamentos que vão junto" className="space-y-1.5 rounded-lg bg-blue-500/10 p-2.5">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-blue-700 dark:text-blue-300"><Link2 className="h-3.5 w-3.5 shrink-0" />Equipamentos que vão junto (desmarque o que deve ficar)</p>
+          {equipamentos.map(e => {
+            const chave = `${e.tipo}:${e.id}`
+            const marcado = !excluidos.includes(chave)
+            return (
+              <label key={chave} className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <input type="checkbox" checked={marcado} onChange={() => onExcluidosChange(marcado ? [...excluidos, chave] : excluidos.filter(x => x !== chave))} className="h-4 w-4 rounded border-slate-300 text-blue-600" />
+                <span className="min-w-0 flex-1 truncate">{e.rotulo}</span>
+                <span className="shrink-0 text-slate-400">{SINGULAR[e.tipo] ?? e.tipo}{e.setor_nome ? ` · hoje em ${e.setor_nome}` : ''}</span>
+              </label>
+            )
+          })}
+        </div>
       )}
     </div>
   )
@@ -167,7 +178,6 @@ export function SetorMembros({ value, onChange, setorId, levarVinculados, onLeva
 const TIPOS_ALOCAVEIS = [
   { chave: 'maquinas', label: 'Máquina' },
   { chave: 'notebooks', label: 'Notebook' },
-  { chave: 'aparelhos', label: 'Aparelho' },
   { chave: 'ramais', label: 'Ramal' },
 ] as const
 

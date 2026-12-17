@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma, prismaComExcluidos } from '@/lib/prisma'
-import { aplicarMovimento, planejarLiberacoes, planejarMovimento, validarNovas, registroDoMovimento, selecaoVazia, validarSelecao } from '@/lib/setores-membros'
+import { aplicarMovimento, planejarLiberacoes, planejarMovimento, validarNovas, registroDoMovimento, selecaoVazia, validarSelecao, listaExcluir } from '@/lib/setores-membros'
 import { idsMatchingSearch } from '@/lib/text-search'
 import { getAuditSession } from '@/lib/audit'
 import type { Prisma } from '@prisma/client'
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     if (denied) return denied
 
     const { usuario_id, usuario_nome } = await getAuditSession()
-    const { nome, descricao, membros, levar_vinculados, novas_alocacoes } = await request.json()
+    const { nome, descricao, membros, levar_vinculados, novas_alocacoes, excluir_vinculados } = await request.json()
     const selecao = validarSelecao(membros)
     const novas = validarNovas(novas_alocacoes)
 
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     if (existe) return NextResponse.json({ error: 'Setor já cadastrado' }, { status: 409 })
 
     // Setor novo já pode nascer com colaboradores e itens (o que estava em outro setor muda para este, junto com o que está ligado).
-    const plano = selecaoVazia(selecao) ? [] : await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false })
+    const plano = selecaoVazia(selecao) ? [] : await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false, excluir: listaExcluir(excluir_vinculados) })
     const liberacoes = plano.length ? await planejarLiberacoes(plano, null) : []
     const { item, movimento } = await prismaComExcluidos.$transaction(async tx => {
       const item = await tx.setores.create({

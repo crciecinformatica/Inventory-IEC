@@ -4,7 +4,7 @@ import { authOptions, requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { matchesSearch, parseSearchTokens } from '@/lib/text-search'
 import { parseQuery, scoreItem, type SearchField, type SearchFieldKind } from '@/lib/search-ranking'
-import { CAMPOS_ROTULO, TIPOS_MEMBRO, planejarLiberacoes, planejarMovimento, selecaoVazia, validarSelecao, type TipoMembro } from '@/lib/setores-membros'
+import { CAMPOS_ROTULO, TIPOS_MEMBRO, planejarLiberacoes, planejarMovimento, listaExcluir, selecaoVazia, validarSelecao, type TipoMembro } from '@/lib/setores-membros'
 
 export const runtime = 'nodejs'
 
@@ -14,8 +14,6 @@ const COLUNAS_BUSCA: Record<TipoMembro, Array<{ coluna: string; kind: SearchFiel
   colaboradores: [{ coluna: 'nome', kind: 'name' }, { coluna: 'codigo', kind: 'code' }],
   maquinas: [{ coluna: 'endereco_ip', kind: 'ip' }, { coluna: 'nome_host', kind: 'id' }, { coluna: 'identificador', kind: 'uuid' }, { coluna: 'fabricante', kind: 'text' }, { coluna: 'modelo', kind: 'text' }],
   notebooks: [{ coluna: 'numero_patrimonio', kind: 'id' }, { coluna: 'fabricante', kind: 'text' }, { coluna: 'modelo', kind: 'text' }],
-  aparelhos: [{ coluna: 'endereco_ip', kind: 'ip' }, { coluna: 'endereco_mac', kind: 'mac' }, { coluna: 'modelo', kind: 'text' }],
-  impressoras: [{ coluna: 'endereco_ip', kind: 'ip' }, { coluna: 'nome_host', kind: 'id' }, { coluna: 'fabricante', kind: 'text' }, { coluna: 'modelo', kind: 'text' }],
   ramais: [{ coluna: 'numero_ramal', kind: 'id' }],
   racks: [{ coluna: 'nome_switch', kind: 'id' }, { coluna: 'numero_patrimonio', kind: 'id' }, { coluna: 'localizacao', kind: 'text' }],
 }
@@ -82,14 +80,17 @@ export async function POST(request: Request) {
     if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
     const denied = await requireAdmin()
     if (denied) return denied
-    const { membros, setor_id, levar_vinculados } = await request.json()
+    const { membros, setor_id, levar_vinculados, excluir_vinculados } = await request.json()
     const selecao = validarSelecao(membros)
     if (selecaoVazia(selecao)) return NextResponse.json({ plano: [], liberacoes: [] })
-    const plano = await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false })
+    const plano = await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false, excluir: listaExcluir(excluir_vinculados) })
     const liberacoes = await planejarLiberacoes(plano, setor_id ?? null)
+    // Todos os equipamentos que poderiam ir junto (sem as exclusões), para a lista de escolha.
+    const equipamentos = levar_vinculados === false ? [] : (await planejarMovimento(selecao)).filter(m => m.motivo === 'vinculado')
     return NextResponse.json({
       plano: plano.map(m => ({ ...m, ja_no_setor: Boolean(setor_id) && m.setor_id === setor_id })),
       liberacoes,
+      equipamentos,
     })
   } catch (err) {
     console.error('[POST /api/setores/membros]', err)

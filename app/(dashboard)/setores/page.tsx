@@ -152,7 +152,8 @@ export default function SetoresPage() {
   const [formNome, setFormNome]   = useState('')
   const [formDesc, setFormDesc]   = useState('')
   const [formMembros, setFormMembros] = useState<MembroEscolhido[]>([])
-  const [levarVinculados, setLevarVinculados] = useState(true)
+  const [levarVinculados, setLevarVinculados] = useState(false)
+  const [excluirVinculados, setExcluirVinculados] = useState<string[]>([])
   const [novasAlocacoes, setNovasAlocacoes] = useState<NovaAlocacaoEscolhida[]>([])
   const [saving, setSaving]       = useState(false)
 
@@ -175,11 +176,11 @@ export default function SetoresPage() {
   function refresh() { void mutate() }
 
   function openCreate() {
-    setEditing(null); setFormNome(''); setFormDesc(''); setFormMembros([]); setLevarVinculados(true); setNovasAlocacoes([]); setShowForm(true)
+    setEditing(null); setFormNome(''); setFormDesc(''); setFormMembros([]); setLevarVinculados(false); setExcluirVinculados([]); setNovasAlocacoes([]); setShowForm(true)
   }
 
   function openEdit(s: Setor) {
-    setEditing(s); setFormNome(s.nome); setFormDesc(s.descricao || ''); setFormMembros([]); setLevarVinculados(true); setNovasAlocacoes([]); setShowForm(true)
+    setEditing(s); setFormNome(s.nome); setFormDesc(s.descricao || ''); setFormMembros([]); setLevarVinculados(false); setExcluirVinculados([]); setNovasAlocacoes([]); setShowForm(true)
   }
 
   async function abrirConfirmacao(setor: Setor) {
@@ -194,7 +195,7 @@ export default function SetoresPage() {
     }
   }
 
-  async function salvar(setor: Setor | null, corpo: { nome: string; descricao: string | null; membros?: Record<string, string[]>; levar_vinculados?: boolean; novas_alocacoes?: Array<{ colaborador_id: string; tipo: string; item_id: string }> }) {
+  async function salvar(setor: Setor | null, corpo: { nome: string; descricao: string | null; membros?: Record<string, string[]>; levar_vinculados?: boolean; excluir_vinculados?: string[]; novas_alocacoes?: Array<{ colaborador_id: string; tipo: string; item_id: string }> }) {
     const res = await fetch(setor ? `/api/setores/${setor.id}` : '/api/setores', {
       method: setor ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -212,7 +213,7 @@ export default function SetoresPage() {
     try {
       const membros: Record<string, string[]> = {}
       for (const m of formMembros) (membros[m.tipo] ??= []).push(m.id)
-      const salvo = await salvar(editing, { nome: formNome.trim(), descricao: formDesc || null, membros, levar_vinculados: levarVinculados, novas_alocacoes: novasAlocacoes.map(({ colaborador_id, tipo, item_id }) => ({ colaborador_id, tipo, item_id })) })
+      const salvo = await salvar(editing, { nome: formNome.trim(), descricao: formDesc || null, membros, levar_vinculados: levarVinculados, excluir_vinculados: excluirVinculados, novas_alocacoes: novasAlocacoes.map(({ colaborador_id, tipo, item_id }) => ({ colaborador_id, tipo, item_id })) })
       const movidos = (salvo as { movidos?: number }).movidos ?? 0
       toast.success(`${editing ? 'Setor atualizado!' : 'Setor criado!'}${movidos ? ` ${movidos} registro${movidos === 1 ? '' : 's'} no setor.` : ''}`)
       setShowForm(false)
@@ -337,7 +338,7 @@ export default function SetoresPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Colaboradores e itens do setor</label>
-                <SetorMembros value={formMembros} onChange={setFormMembros} setorId={editing?.id ?? null} levarVinculados={levarVinculados} onLevarVinculadosChange={setLevarVinculados} novas={novasAlocacoes} onNovasChange={setNovasAlocacoes} />
+                <SetorMembros value={formMembros} onChange={setFormMembros} setorId={editing?.id ?? null} levarVinculados={levarVinculados} onLevarVinculadosChange={setLevarVinculados} excluidos={excluirVinculados} onExcluidosChange={setExcluirVinculados} novas={novasAlocacoes} onNovasChange={setNovasAlocacoes} />
                 <p className="mt-1.5 text-xs text-slate-400">O que estiver em outro setor muda para este, junto com os itens e colaboradores ligados por alocação.</p>
               </div>
             </div>

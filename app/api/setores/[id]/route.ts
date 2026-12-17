@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
-import { aplicarMovimento, planejarLiberacoes, planejarMovimento, validarNovas, registroDoMovimento, selecaoVazia, validarSelecao } from '@/lib/setores-membros'
+import { aplicarMovimento, planejarLiberacoes, planejarMovimento, validarNovas, registroDoMovimento, selecaoVazia, validarSelecao, listaExcluir } from '@/lib/setores-membros'
 import { prisma, prismaComExcluidos } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession, descricaoDiff } from '@/lib/audit'
 import { contarVinculosDoSetor, desvincularItensDoSetor, resumoDoLote, type DesvinculoEmLote } from '@/lib/setores'
@@ -74,7 +74,7 @@ export async function PUT(request: Request, { params }: Props) {
 
     const { id } = await params
     const usuario = await getAuditSession()
-    const { nome, descricao, ativo, membros, levar_vinculados, novas_alocacoes } = await request.json()
+    const { nome, descricao, ativo, membros, levar_vinculados, novas_alocacoes, excluir_vinculados } = await request.json()
     const selecao = validarSelecao(membros)
     const novas = validarNovas(novas_alocacoes)
 
@@ -88,7 +88,7 @@ export async function PUT(request: Request, { params }: Props) {
 
     const desativando = anterior.ativo && ativo === false
     if (!desativando) {
-      const plano = selecaoVazia(selecao) ? [] : await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false })
+      const plano = selecaoVazia(selecao) ? [] : await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false, excluir: listaExcluir(excluir_vinculados) })
       const liberacoes = plano.length ? await planejarLiberacoes(plano, id) : []
       const item = await prisma.setores.update({ where: { id }, data })
       if (Object.keys(data).length) {

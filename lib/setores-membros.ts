@@ -5,7 +5,7 @@ import { validarColaboradorSemOutraMaquinaAtiva } from '@/lib/solicitacoes-inven
 type Tx = Prisma.TransactionClient
 
 /** O que dá para pôr dentro de um setor: colaboradores e os itens de inventário que têm `setor_id`. */
-export const TIPOS_MEMBRO = ['colaboradores', 'maquinas', 'notebooks', 'aparelhos', 'impressoras', 'ramais', 'racks'] as const
+export const TIPOS_MEMBRO = ['colaboradores', 'maquinas', 'notebooks', 'ramais', 'racks'] as const
 export type TipoMembro = (typeof TIPOS_MEMBRO)[number]
 export type SelecaoMembros = Partial<Record<TipoMembro, string[]>>
 
@@ -13,8 +13,6 @@ export const ROTULO_TIPO: Record<TipoMembro, string> = {
   colaboradores: 'Colaboradores',
   maquinas: 'Máquinas',
   notebooks: 'Notebooks',
-  aparelhos: 'Aparelhos',
-  impressoras: 'Impressoras',
   ramais: 'Ramais',
   racks: 'Racks',
 }
@@ -24,8 +22,6 @@ export const CAMPOS_ROTULO: Record<TipoMembro, string[]> = {
   colaboradores: ['nome'],
   maquinas: ['endereco_ip', 'nome_host', 'identificador', 'modelo'],
   notebooks: ['numero_patrimonio', 'modelo'],
-  aparelhos: ['modelo', 'endereco_ip'],
-  impressoras: ['endereco_ip', 'nome_host', 'modelo'],
   ramais: ['numero_ramal'],
   racks: ['nome_switch', 'numero_patrimonio'],
 }
@@ -34,14 +30,13 @@ export const CAMPOS_ROTULO: Record<TipoMembro, string[]> = {
 const ALOCACOES = [
   { tabela: 'alocacoes_maquinas', chave: 'maquina_id', tipo: 'maquinas' },
   { tabela: 'alocacoes_notebooks', chave: 'notebook_id', tipo: 'notebooks' },
-  { tabela: 'alocacoes_aparelhos', chave: 'aparelho_id', tipo: 'aparelhos' },
   { tabela: 'alocacoes_ramais', chave: 'ramal_id', tipo: 'ramais' },
 ] as const
 
 const LIMITE_MEMBROS = 500
 
 /** Item a ligar a um colaborador no mesmo passo. Só acrescenta a alocação: não tira os outros colaboradores do item nem muda o setor dele. */
-export interface NovaAlocacao { colaborador_id: string; tipo: Exclude<TipoMembro, 'colaboradores' | 'impressoras' | 'racks'>; item_id: string }
+export interface NovaAlocacao { colaborador_id: string; tipo: Exclude<TipoMembro, 'colaboradores' | 'racks'>; item_id: string }
 
 export function validarNovas(valor: unknown): NovaAlocacao[] {
   if (!Array.isArray(valor)) return []
@@ -92,16 +87,22 @@ export function validarSelecao(valor: unknown): SelecaoMembros {
   return saida
 }
 
+/** Chaves "tipo:id" de equipamentos que a pessoa desmarcou para não irem junto. */
+export function listaExcluir(valor: unknown): string[] {
+  return Array.isArray(valor) ? valor.filter((v): v is string => typeof v === 'string' && /^[a-z_]+:[0-9a-f-]{36}$/i.test(v)) : []
+}
+
 export function selecaoVazia(selecao: SelecaoMembros) {
   return TIPOS_MEMBRO.every(tipo => !selecao[tipo]?.length)
 }
 
 /**
  * Monta a lista final do que vai para o setor: o que foi escolhido e, a menos que `levarVinculados` seja false, os
- * equipamentos com alocação ativa de cada colaborador escolhido (máquina/notebook/aparelho/ramal) — só esse passo, sem seguir
+ * equipamentos com alocação ativa de cada colaborador escolhido (máquina/notebook/ramal) — só esse passo, sem seguir
  * de um equipamento para os outros usuários dele. Não grava nada.
  */
-export async function planejarMovimento(selecao: SelecaoMembros, opcoes: { levarVinculados?: boolean } = {}): Promise<MembroPlanejado[]> {
+export async function planejarMovimento(selecao: SelecaoMembros, opcoes: { levarVinculados?: boolean; excluir?: string[] } = {}): Promise<MembroPlanejado[]> {
+  const excluidos = new Set(opcoes.excluir ?? [])
   const levarVinculados = opcoes.levarVinculados !== false
   const escolhidos = new Map<string, 'selecionado' | 'vinculado'>()
   const chave = (tipo: TipoMembro, id: string) => `${tipo}:${id}`
@@ -113,7 +114,7 @@ export async function planejarMovimento(selecao: SelecaoMembros, opcoes: { levar
     }
   }
   const adicionar = (tipo: TipoMembro, id: string | null | undefined) => {
-    if (!id || escolhidos.has(chave(tipo, id))) return
+    if (!id || escolhidos.has(chave(tipo, id)) || excluidos.has(chave(tipo, id))) return
     escolhidos.set(chave(tipo, id), 'vinculado')
     fila.push([tipo, id])
   }
