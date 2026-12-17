@@ -91,10 +91,12 @@ function RoscaComLegenda({
   itens,
   rotuloCentro,
   onSelect,
+  selectedIds = [],
 }: {
   itens: Array<{ id: string; label: string; value: number; color?: string }>
   rotuloCentro: string
   onSelect?: (id: string) => void
+  selectedIds?: string[]
 }) {
   const detalheId = useId()
   if (itens.length === 0) return <p className="py-8 text-center text-xs text-slate-400">Sem dados no período.</p>
@@ -108,7 +110,7 @@ function RoscaComLegenda({
   const resto = restantes.reduce((sum, i) => sum + i.value, 0)
   return (
     <div className="grid items-center gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
-      <DonutChart items={itens} totalLabel={rotuloCentro} onSelect={onSelect} />
+      <DonutChart items={itens} totalLabel={rotuloCentro} onSelect={onSelect} selectedIds={selectedIds} />
       <ul className="space-y-0.5 text-xs">
         {visiveis.map(i => (
           <li key={i.id}>
@@ -116,7 +118,12 @@ function RoscaComLegenda({
               type="button"
               disabled={!onSelect}
               onClick={() => onSelect?.(i.id)}
-              className="flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left transition enabled:hover:bg-slate-100 enabled:dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              aria-pressed={selectedIds.includes(i.id)}
+              className={`flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left transition enabled:hover:bg-slate-100 enabled:dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                selectedIds.includes(i.id)
+                  ? 'bg-slate-100 dark:bg-slate-800'
+                  : selectedIds.length > 0 ? 'opacity-50' : ''
+              }`}
             >
               <span className="flex min-w-0 items-center gap-2 text-slate-600 dark:text-slate-300">
                 <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${slots.get(i.id)?.bg ?? ''}`} style={i.color ? { backgroundColor: i.color } : undefined} />
@@ -163,6 +170,13 @@ function RoscaComLegenda({
 }
 
 export function AuditAnalytics({ items, itemsTipos, itemsResponsaveis, total, isLoading = false, onFilter, activeKeys = [], exportConfig, periodo, onPeriodoChange, primeiraData }: Props) {
+  // O que está marcado em cada rosca (vem dos filtros ativos da página).
+  const idsMarcados = (tipo: string) => activeKeys.filter(k => k.startsWith(`${tipo}:`)).map(k => k.slice(tipo.length + 1))
+  const tiposMarcados = [
+    ...idsMarcados('audit-action'),
+    ...(activeKeys.includes('audit-edits:') ? ['UPDATE', 'EDITAR_ALOCACAO'] : []),
+  ]
+  const usuariosMarcados = idsMarcados('audit-user')
   const [ocultas, setOcultas] = useState<Set<string>>(new Set())
   // Arrastar no gráfico seleciona uma janela de dias; ao soltar, o período inteiro passa a ser essa janela.
   const [selecao, setSelecao] = useState<{ de: number; ate: number } | null>(null)
@@ -404,6 +418,7 @@ export function AuditAnalytics({ items, itemsTipos, itemsResponsaveis, total, is
         <RoscaComLegenda
           itens={rankings.acoes.map(a => ({ id: a.chave, label: a.nome, value: a.valor, color: a.cor }))}
           rotuloCentro="registros"
+          selectedIds={tiposMarcados}
           onSelect={chave => onFilter?.({ kind: 'audit-action', value: chave, label: ACAO_LABELS[chave] ?? chave, color: COR_ACAO[chave] })}
         />
       </Painel>
@@ -412,6 +427,7 @@ export function AuditAnalytics({ items, itemsTipos, itemsResponsaveis, total, is
         <RoscaComLegenda
           itens={rankings.usuarios.map(u => ({ id: u.chave, label: u.nome, value: u.valor }))}
           rotuloCentro="registros"
+          selectedIds={usuariosMarcados}
           onSelect={chave => {
             const u = rankings.usuarios.find(x => x.chave === chave)
             if (u) onFilter?.({ kind: 'audit-user', value: chave, label: `Responsavel: ${u.nome}`, color: '#8b5cf6' })

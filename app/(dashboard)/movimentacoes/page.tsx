@@ -497,7 +497,7 @@ export default function MovimentacoesPage() {
       <PageHeader
         title="Log de Auditoria"
         description="Registro de todas as alterações realizadas no sistema"
-        total={total}
+        total={tableTotal}
       />
 
       <section className={cn('mb-4', mobileView === 'overview' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block')}>
