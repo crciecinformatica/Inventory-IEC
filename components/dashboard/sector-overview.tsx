@@ -73,20 +73,24 @@ export function SectorOverview({
 }) {
   // O que está selecionado vive no link (?localidade_id=...&setor_id=a,b): dá para copiar, recarregar e voltar.
   const searchParams = useSearchParams()
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(() => searchParams.get('localidade_id'))
+  // Dá para escolher várias unidades (?localidade_id=a,b); os setores mostrados são a soma delas.
+  const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>(() => idsDoLink(searchParams.get('localidade_id')).filter(id => locationScopes.some(location => location.id === id)))
   const [selectedSectorIds, setSelectedSectorIds] = useState<string[]>(() => {
-    const doLink = (searchParams.get(filterParam) ?? '').split(',').map(id => id.trim()).filter(Boolean)
-    const escopo = locationScopes.find(location => location.id === searchParams.get('localidade_id'))?.setores ?? setores
+    const doLink = idsDoLink(searchParams.get(filterParam))
+    const idsUnidades = idsDoLink(searchParams.get('localidade_id'))
+    const escopo = idsUnidades.length ? juntarSetores(locationScopes.filter(location => idsUnidades.includes(location.id))) : setores
     return doLink.filter(id => escopo.some(row => row.id === id))
   })
   const [locationsOpen, setLocationsOpen] = useState(() => Boolean(searchParams.get('localidade_id')))
   const [pendingHref, setPendingHref] = useState<string | null>(null)
-  const selectedLocation = locationScopes.find(location => location.id === selectedLocationId) ?? null
+  const selectedLocations = locationScopes.filter(location => selectedLocationIds.includes(location.id))
+  const hasLocationSelection = selectedLocationIds.length > 0
+  const selectedLocationLabel = selectedLocations.length === 0 ? 'Todas' : selectedLocations.length <= 2 ? selectedLocations.map(l => l.nome).join(' + ') : `${selectedLocations.length} unidades`
   // Unidade escolhida mas sem setores com itens: mostra vazio em vez de voltar para "todas".
-  const selectedLocationIndex = selectedLocation ? locationScopes.findIndex(location => location.id === selectedLocation.id) : -1
+  const selectedLocationIndex = selectedLocations[0] ? locationScopes.findIndex(location => location.id === selectedLocations[0].id) : -1
   const selectedLocationColor = selectedLocationIndex >= 0 ? getLocationColor(selectedLocationIndex) : '#64748b'
-  const scopedSetores = selectedLocationId ? (selectedLocation?.setores ?? []) : setores
-  useFiltrosNaUrl({ localidade_id: selectedLocationId, [filterParam]: selectedSectorIds.join(',') || null })
+  const scopedSetores = hasLocationSelection ? juntarSetores(selectedLocations) : setores
+  useFiltrosNaUrl({ localidade_id: selectedLocationIds.join(',') || null, [filterParam]: selectedSectorIds.join(',') || null })
 
   const totals = {
     aparelhos: scopedSetores.reduce((sum, row) => sum + row.counts.aparelhos, 0),
@@ -132,7 +136,7 @@ export function SectorOverview({
         ? currentIds.filter(id => id !== sector.id)
         : [...currentIds, sector.id]
 
-      notifyFocusChange(nextIds, scopedSetores, selectedLocation?.nome ?? null)
+      notifyFocusChange(nextIds, scopedSetores, selectedLocationLabel)
       return nextIds
     })
   }
@@ -142,16 +146,21 @@ export function SectorOverview({
     notifyFocusChange([], scopedSetores)
   }
 
+  // Clicar numa unidade marca/desmarca (várias ao mesmo tempo); "Todas" limpa. Setores marcados que saem do escopo caem.
   function selectLocation(locationId: string | null) {
-    setSelectedLocationId(locationId)
-    setSelectedSectorIds([])
-    notifyFocusChange([], scopedSetores, locationScopes.find(location => location.id === locationId)?.nome ?? null)
+    const proximas = locationId === null
+      ? []
+      : selectedLocationIds.includes(locationId) ? selectedLocationIds.filter(id => id !== locationId) : [...selectedLocationIds, locationId]
+    setSelectedLocationIds(proximas)
+    const escopo = proximas.length ? juntarSetores(locationScopes.filter(location => proximas.includes(location.id))) : setores
+    setSelectedSectorIds(atuais => atuais.filter(id => escopo.some(row => row.id === id)))
+    notifyFocusChange([], escopo, proximas.length ? locationScopes.filter(l => proximas.includes(l.id)).map(l => l.nome).join(' + ') : null)
   }
 
   function buildCategoryHref(href: string) {
     const params = new URLSearchParams()
     if (selectedSectorParam) params.set(filterParam, selectedSectorParam)
-    if (selectedLocationId) params.set('localidade_id', selectedLocationId)
+    if (hasLocationSelection) params.set('localidade_id', selectedLocationIds.join(','))
     const query = params.toString()
     if (!query) return href
     return `${href}?${query}`
@@ -178,12 +187,12 @@ export function SectorOverview({
               <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-500" />
               <span className="h-2 w-2 shrink-0 rounded-full transition-colors" style={{ backgroundColor: selectedLocationColor }} />
               <span className="truncate text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
-                Unidade: {selectedLocation?.nome ?? 'Todas'}
+                {selectedLocationIds.length > 1 ? 'Unidades' : 'Unidade'}: {selectedLocationLabel}
               </span>
               <ChevronDown className={cn('ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200', locationsOpen && 'rotate-180')} />
             </button>
             <AnimatePresence initial={false}>
-              {selectedLocationId && (
+              {hasLocationSelection && (
                 <motion.button
                   type="button"
                   initial={{ opacity: 0, scale: 0.85 }}
@@ -217,13 +226,13 @@ export function SectorOverview({
                     cor: getLocationColor(index),
                     setores: location.setores.length as number | null,
                   }))].map(option => {
-                    const selected = option.id === selectedLocationId
+                    const selected = option.id === null ? !hasLocationSelection : selectedLocationIds.includes(option.id)
                     return (
                       <button
                         key={option.id ?? 'todas'}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() => selectLocation(selected ? null : option.id)}
+                        onClick={() => selectLocation(option.id)}
                         className={cn(
                           'group relative rounded-lg border border-l-4 px-3 py-2 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                           selected
@@ -317,10 +326,10 @@ export function SectorOverview({
 
       {/* Sem filtro, este resumo repetia os cards de ativos logo abaixo (com números diferentes,
           pois só conta itens com setor). Aparece só com setor ou unidade selecionados. */}
-      {(hasSectorSelection || selectedLocation) && (
+      {(hasSectorSelection || hasLocationSelection) && (
       <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <SectionTitle icon={<Activity className="h-3.5 w-3.5" />} label={hasSectorSelection ? 'Resumo da seleção' : `Resumo · ${selectedLocation?.nome ?? ''}`} />
+          <SectionTitle icon={<Activity className="h-3.5 w-3.5" />} label={hasSectorSelection ? 'Resumo da seleção' : `Resumo · ${selectedLocationLabel}`} />
           {hasSectorSelection && (
             <button
               type="button"
@@ -400,6 +409,23 @@ export function SectorOverview({
       )}
     </section>
   )
+}
+
+function idsDoLink(valor: string | null) {
+  return (valor ?? '').split(',').map(id => id.trim()).filter(Boolean)
+}
+
+/** Soma os setores de várias unidades (o mesmo setor em duas unidades vira uma linha só, com as contagens somadas). */
+function juntarSetores(unidades: LocationOverviewScope[]): SectorOverviewRow[] {
+  const porId = new Map<string, SectorOverviewRow>()
+  for (const unidade of unidades) {
+    for (const setor of unidade.setores) {
+      const atual = porId.get(setor.id)
+      if (!atual) { porId.set(setor.id, { ...setor, counts: { ...setor.counts } }); continue }
+      for (const chave of Object.keys(setor.counts) as Array<keyof SectorOverviewRow['counts']>) atual.counts[chave] += setor.counts[chave]
+    }
+  }
+  return [...porId.values()]
 }
 
 function notifyFocusChange(..._args: [string[], SectorOverviewRow[], (string | null)?]) {
