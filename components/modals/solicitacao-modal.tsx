@@ -78,7 +78,7 @@ export function SolicitacaoModal({ solicitacao, onClose, onRefresh }: Props) {
                 </div>
               )}
             </div>
-            <button
+            <button aria-label="Fechar"
               type="button"
               onClick={onClose}
               className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition"

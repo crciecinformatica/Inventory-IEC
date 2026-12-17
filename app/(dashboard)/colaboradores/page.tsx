@@ -13,6 +13,7 @@ import { INVENTORY_MOBILE_VIEWS, MobileSectionNav, type InventoryMobileView } fr
 import { StatusBadge } from '@/components/dashboard/status-badge'
 import { ColaboradorModal } from '@/components/modals/colaborador-modal'
 import { SetorSelect } from '@/components/modals/setor-select'
+import { useFiltrosNaUrl } from '@/hooks/use-filtros-na-url'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { Plus, Search } from 'lucide-react'
 import type { Colaborador } from '@/types'
@@ -70,6 +71,9 @@ export default function ColaboradoresPage() {
 
   // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
   // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  // O link acompanha o filtro de setor/localidade.
+  useFiltrosNaUrl({ setor_id: setorIdFiltro, localidade_id: localidadeIdFiltro })
+
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' })
     if (search) params.set('search', search)

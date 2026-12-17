@@ -74,7 +74,7 @@ export async function POST(request: Request) {
 
     // Upload para Supabase Storage
     const buffer = await file.arrayBuffer()
-    const { error: uploadError, data } = await supabase.storage
+    const { error: uploadError } = await supabase.storage
       .from('forum-arquivos')
       .upload(storagePath, buffer, {
         contentType: file.type,

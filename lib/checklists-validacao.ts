@@ -154,9 +154,9 @@ export async function listarEscopoLocalidade(localidadeId: string) {
     ...impressoras.map(item => item.setor_id).filter(Boolean) as string[],
   ])
 
-  // Setores são globais: lista os ativos e também os inativos que ainda têm ativos na localidade.
+  // Setores são globais: só os ativos (desativar um setor já tira todos os itens dele).
   const setores = await prisma.setores.findMany({
-    where: { OR: [{ ativo: true }, { id: { in: Array.from(setorIdsComAtivos) } }] },
+    where: { ativo: true },
     select: { id: true, nome: true, ativo: true },
     orderBy: { nome: 'asc' },
   })

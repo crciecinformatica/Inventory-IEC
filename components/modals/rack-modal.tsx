@@ -95,7 +95,7 @@ export function RackModal({ rack, onClose, onRefresh }: Props) {
                 </p>
               )}
             </div>
-            <button type="button" onClick={onClose}
+            <button aria-label="Fechar" type="button" onClick={onClose}
               className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               <X className="w-4 h-4" />
             </button>

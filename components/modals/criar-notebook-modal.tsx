@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { ColaboradorSelect } from '@/components/modals/colaborador-select'
+import { ColaboradoresMultiSelect, type ColaboradorEscolhido } from '@/components/modals/colaboradores-multi-select'
 import { SetorSelect } from '@/components/modals/setor-select'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { useCreate } from '@/hooks/use-create'
@@ -27,9 +27,8 @@ type FormData = z.infer<typeof schema>
 interface Props { onClose: () => void; onRefresh: () => void }
 
 export function CriarNotebookModal({ onClose, onRefresh }: Props) {
-  const { create, saving } = useCreate('notebooks')
-  const [colabId, setColabId] = useState('')
-  const [colabNome, setColabNome] = useState('')
+  const { createComAlocacao, saving } = useCreate('notebooks')
+  const [colabs, setColabs] = useState<ColaboradorEscolhido[]>([])
   const [savingAlocacao, setSavingAlocacao] = useState(false)
   const [setorId, setSetorId] = useState<string | null>(null)
   const [localidadeId, setLocalidadeId] = useState<string | null>(null)
@@ -37,7 +36,7 @@ export function CriarNotebookModal({ onClose, onRefresh }: Props) {
   const { register, handleSubmit } = useForm<FormData>({ resolver: zodResolver(schema) })
 
   async function onSubmit(data: FormData) {
-    const notebook = await create({ ...data, setor_id: setorId, localidade_id: localidadeId })
+    const notebook = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabs.length ? { colaboradores_ids: colabs.map(c => c.id) } : null)
     if (!notebook) return
     if ((notebook as any).__solicitacaoInventario) {
       onRefresh()
@@ -45,21 +44,24 @@ export function CriarNotebookModal({ onClose, onRefresh }: Props) {
       return
     }
 
-    if (colabId) {
+    if (colabs.length) {
       setSavingAlocacao(true)
-      try {
-        const res = await fetch('/api/alocacoes/notebooks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ notebook_id: notebook.id, colaborador_id: colabId }),
-        })
-        if (!res.ok) throw new Error()
-        toast.success('Notebook criado e alocado com sucesso!')
-      } catch {
-        toast.warning('Notebook criado, mas erro ao alocar colaborador.')
-      } finally {
-        setSavingAlocacao(false)
+      let falhas = 0
+      for (const colab of colabs) {
+        try {
+          const res = await fetch('/api/alocacoes/notebooks', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notebook_id: notebook.id, colaborador_id: colab.id }),
+          })
+          if (!res.ok) throw new Error()
+        } catch {
+          falhas += 1
+        }
       }
+      setSavingAlocacao(false)
+      if (falhas === 0) toast.success(`Notebook criado e alocado a ${colabs.length} colaborador${colabs.length === 1 ? '' : 'es'}!`)
+      else toast.warning(`Notebook criado, mas ${falhas} alocaç${falhas === 1 ? 'ão' : 'ões'} não ${falhas === 1 ? 'foi feita' : 'foram feitas'}.`)
     }
 
     onRefresh()
@@ -73,7 +75,7 @@ export function CriarNotebookModal({ onClose, onRefresh }: Props) {
     <AnimatedSheetFrame onClose={onClose}>
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Novo Notebook</h2>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
+          <button aria-label="Fechar" type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
@@ -109,13 +111,8 @@ export function CriarNotebookModal({ onClose, onRefresh }: Props) {
                 />
               </div>
               <div className="col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label className={`${lbl} mb-2`}>Alocar a colaborador (opcional)</label>
-                <ColaboradorSelect
-                  value={colabId}
-                  onChange={(id, nome) => { setColabId(id); setColabNome(nome) }}
-                  onClear={() => { setColabId(''); setColabNome('') }}
-                  selectedNome={colabNome}
-                />
+                <label className={`${lbl} mb-2`}>Alocar a colaboradores (opcional)</label>
+                <ColaboradoresMultiSelect value={colabs} onChange={setColabs} />
               </div>
             </div>
           </form>

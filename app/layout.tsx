@@ -4,7 +4,7 @@ import { Providers } from './providers'
 import { Toaster } from 'sonner'
 
 export const metadata: Metadata = {
-  title: 'IEC — Inventário de TI',
+  title: 'IEC - Inventário de TI',
   description: 'Sistema de controle de inventário de TI do IEC',
 }
 

@@ -217,8 +217,8 @@ export default function ForumPage() {
 
         <main className="min-w-0 space-y-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-xl shadow-black/10">
-            <div className="flex flex-col gap-3 lg:flex-row">
-              <div className="relative flex-1">
+            <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
+              <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   value={searchInput}
@@ -227,13 +227,14 @@ export default function ForumPage() {
                   className="h-11 w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-4 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 2xl:shrink-0 2xl:flex-nowrap">
                 {filtros.map(item => (
                   <button
                     key={item}
                     type="button"
                     onClick={() => selectFiltro(item)}
-                    className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${filtro === item ? 'bg-blue-600 text-white' : 'border border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'}`}
+                    aria-pressed={filtro === item}
+                    className={`whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${filtro === item ? 'bg-blue-600 text-white' : 'border border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'}`}
                   >
                     {filtroLabel[item]}
                   </button>

@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prismaComExcluidos, TABELAS_COM_EXCLUSAO_LOGICA } from '@/lib/prisma'
+import { religarSetor, type DesvinculoEmLote } from '@/lib/setores'
 
 export type TabelaComExclusao = (typeof TABELAS_COM_EXCLUSAO_LOGICA)[number]
 
@@ -36,6 +37,8 @@ const ALOCACOES_DE: Record<TabelaComExclusao, Array<{ tabela: TabelaAlocacao; ca
   monitores: [{ tabela: 'alocacoes_monitores', campo: 'monitor_id' }],
   impressoras: [],
   racks: [],
+  // Setor não tem alocações: a exclusão dele (lib/setores.ts) desvincula os itens em lote.
+  setores: [],
 }
 
 type Emprestimo = {
@@ -59,6 +62,10 @@ interface SnapshotExclusao {
    * valores originais ficam aqui e voltam na restauração se ainda estiverem livres.
    */
   codigos?: { codigo_interno: string | null; patrimonio: string | null }
+  /** Setores: o que foi desvinculado na exclusão, para religar na restauração. */
+  lote?: DesvinculoEmLote
+  /** Setores: o nome é liberado na exclusão (ganha um sufixo); o original volta na restauração se estiver livre. */
+  nome_original?: string
 }
 
 type Tx = Prisma.TransactionClient
@@ -149,6 +156,8 @@ export interface ResultadoRestauracao {
   ok: boolean
   alocacoesRestauradas: number
   emprestimosRestaurados: number
+  /** Setores: itens que voltaram para o setor (os que ainda estavam sem setor). */
+  itensReligados?: number
   /** O que não deu para refazer, e por quê (vai para o log). */
   ignorados: string[]
 }
@@ -180,7 +189,19 @@ export async function restaurarRegistro(nome: TabelaComExclusao, id: string): Pr
       }
     }
 
+    if (nome === 'setores' && snapshot.nome_original) {
+      const emUso = await tx.setores.count({ where: { nome: snapshot.nome_original, id: { not: id } } })
+      if (emUso > 0) ignorados.push(`setores: o nome "${snapshot.nome_original}" já pertence a outro setor; o setor voltou com o nome da lixeira`)
+      else codigosDeVolta.nome = snapshot.nome_original
+    }
+
     await tabela(tx, nome).update({ where: { id }, data: { ...codigosDeVolta, excluido_em: null, excluido_por: null, excluido_snapshot: null } })
+
+    if (nome === 'setores' && snapshot.lote) {
+      const religado = await religarSetor(tx, id, snapshot.lote)
+      ignorados.push(...religado.ignorados)
+      return { ok: true, alocacoesRestauradas: religado.alocacoes, emprestimosRestaurados: religado.emprestimos, itensReligados: religado.itens, ignorados }
+    }
 
     for (const ref of snapshot.alocacoes ?? []) {
       const regra = ALOCACAO[ref.tabela]

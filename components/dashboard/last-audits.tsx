@@ -2,46 +2,19 @@ import Link from 'next/link'
 import { ScrollText, ArrowRight } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { enriquecerAuditoria } from '@/lib/audit-rotulos'
+import { nomeDoProcesso } from '@/lib/audit-constants'
 
 const ACAO_COLORS: Record<string, string> = {
-  CREATE:          'bg-green-500',
+  CREATE:          'bg-teal-500',
   UPDATE:          'bg-blue-500',
-  DELETE:          'bg-red-500',
+  DELETE:          'bg-red-600',
   ALOCAR:          'bg-violet-500',
   DESALOCAR:       'bg-orange-500',
   EDITAR_ALOCACAO: 'bg-amber-500',
   RESTAURAR:       'bg-cyan-500',
-  APROVAR:         'bg-emerald-500',
-  RECUSAR:         'bg-rose-500',
-}
-
-const ACAO_LABELS: Record<string, string> = {
-  CREATE:          'Criação',
-  UPDATE:          'Edição',
-  DELETE:          'Exclusão',
-  ALOCAR:          'Alocação',
-  DESALOCAR:       'Desalocação',
-  EDITAR_ALOCACAO: 'Ed. Alocação',
-  RESTAURAR:       'Restauração',
-  APROVAR:         'Aprovação',
-  RECUSAR:         'Recusa',
-}
-
-const TABELAS_LABELS: Record<string, string> = {
-  maquinas:           'Máquinas',
-  notebooks:          'Notebooks',
-  aparelhos:          'Aparelhos',
-  impressoras:        'Impressoras',
-  ramais:             'Ramais',
-  racks:              'Racks',
-  colaboradores:      'Colaboradores',
-  monitores:          'Monitores',
-  solicitacoes_inventario: 'Pedidos',
-  alocacoes_monitores: 'Alocações',
-  alocacoes_maquinas: 'Alocações',
-  alocacoes_notebooks:'Alocações',
-  alocacoes_aparelhos:'Alocações',
-  alocacoes_ramais:   'Alocações',
+  APROVAR:         'bg-green-500',
+  RECUSAR:         'bg-red-400',
+  LOTE:            'bg-fuchsia-500',
 }
 
 async function getUltimasAuditorias() {
@@ -98,14 +71,9 @@ export async function UltimasAuditoriasCard() {
 
               {/* Info */}
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    {ACAO_LABELS[log.acao] || log.acao}
-                  </span>
-                  <span className="text-xs text-slate-400 dark:text-slate-500">
-                    {TABELAS_LABELS[log.tabela] || log.tabela}
-                  </span>
-                </div>
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {nomeDoProcesso(log.acao, log.tabela)}
+                </span>
                 {log.descricao && (
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                     {log.descricao}
@@ -119,13 +87,13 @@ export async function UltimasAuditoriasCard() {
                   {formatDateTime(log.created_at)}
                 </p>
                 {log.usuario_nome && (
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[140px]" title={log.aprovado_por_nome ? `Solicitado por ${log.usuario_nome}` : log.usuario_nome}>
-                    {log.aprovado_por_nome ? `Solicitado: ${log.usuario_nome}` : log.usuario_nome}
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[200px]" title={log.aprovado_por_nome ? `Solicitado por: ${log.usuario_nome}` : log.usuario_nome}>
+                    {log.aprovado_por_nome ? `Solicitado por: ${log.usuario_nome}` : log.usuario_nome}
                   </p>
                 )}
                 {log.aprovado_por_nome && (
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[140px]" title={`Aprovado por ${log.aprovado_por_nome}`}>
-                    Aprovado: {log.aprovado_por_nome}
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[200px]" title={`Aprovado por: ${log.aprovado_por_nome}`}>
+                    Aprovado por: {log.aprovado_por_nome}
                   </p>
                 )}
               </div>

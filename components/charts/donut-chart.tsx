@@ -28,6 +28,8 @@ export interface DonutItem {
   id: string
   label: string
   value: number
+  /** Cor fixa (hex) quando a cor carrega significado (ex.: exclusão = vermelho); sem ela vale a ordem da paleta. */
+  color?: string
 }
 
 function ranked(items: DonutItem[]) {
@@ -52,10 +54,12 @@ type Slice = DonutItem & { slot: DonutSlot; members?: string[]; free?: boolean }
 
 function buildSlices(items: DonutItem[], free?: { value: number; label?: string }) {
   const sorted = ranked(items)
-  const top = sorted.slice(0, SLOTS.length)
-  const rest = sorted.slice(SLOTS.length)
+  // Sobrou só 1 item além das cores? Ele aparece com o próprio nome (cor neutra) em vez de virar "Outros (1)".
+  const cabe = sorted.length <= SLOTS.length + 1
+  const top = cabe ? sorted : sorted.slice(0, SLOTS.length)
+  const rest = cabe ? [] : sorted.slice(SLOTS.length)
   const slices: Slice[] = [
-    ...top.map((item, index) => ({ ...item, slot: SLOTS[index] })),
+    ...top.map((item, index) => ({ ...item, slot: item.color ? { fill: '', bg: '' } : (SLOTS[index] ?? OTHER) })),
     ...(rest.length > 0
       ? [{
           id: OTHER_ID,
@@ -193,7 +197,7 @@ export function DonutChart({
               return (
                 <Cell
                   key={slice.id}
-                  fill={slice.free ? 'url(#donut-livres)' : undefined}
+                  fill={slice.free ? 'url(#donut-livres)' : slice.color}
                   className={cn(
                     slice.slot.fill,
                     'transition-opacity duration-300 ease-out',

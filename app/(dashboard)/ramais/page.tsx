@@ -17,6 +17,7 @@ import { CriarRamalModal } from '@/components/modals/criar-ramal-modal'
 import { Search, Plus } from 'lucide-react'
 import type { Ramal } from '@/types'
 import { SetorSelect } from '@/components/modals/setor-select'
+import { useFiltrosNaUrl } from '@/hooks/use-filtros-na-url'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { useInspectNavigation } from '@/hooks/use-inspect-navigation'
 import { UltimaRevisaoButton } from '@/components/checklists/ultima-revisao-popup'
@@ -115,6 +116,9 @@ export default function RamaisPage() {
 
   // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
   // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  // O link acompanha o filtro de setor/localidade.
+  useFiltrosNaUrl({ setor_id: setorIdFiltro, localidade_id: localidadeIdFiltro })
+
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),

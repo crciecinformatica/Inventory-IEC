@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState } from 'react'
+import { rotuloCampo } from '@/lib/rotulo-campo'
 import Link from 'next/link'
 import { X, User, Clock, Database, Tag, FileText, ArrowRight, ArrowLeftRight, ExternalLink, UserCheck, UserMinus, MonitorCog } from 'lucide-react'
 import type { AuditLog } from '@/lib/audit-constants'
@@ -64,18 +65,49 @@ const FIELD_LABELS: Record<string, string> = {
   canal_adicional: 'Canal adicional',
   descricao_alocacao: 'Descrição da alocação',
   justificativa_exclusao: 'Justificativa da exclusão',
-  setor_id: 'Setor',
-  localidade_id: 'Localidade',
-  colaborador_id: 'Colaborador',
-  emprestado_colaborador_id: 'Emprestado para',
-  maquina_id: 'Máquina',
-  notebook_id: 'Notebook',
-  aparelho_id: 'Aparelho',
-  ramal_id: 'Ramal',
-  monitor_id: 'Monitor',
-  rack_id: 'Rack',
+  setor_id: 'ID do setor',
+  localidade_id: 'ID da localidade',
+  colaborador_id: 'ID do colaborador',
+  emprestado_colaborador_id: 'Emprestado para (ID)',
+  maquina_id: 'ID da máquina',
+  notebook_id: 'ID do notebook',
+  aparelho_id: 'ID do aparelho',
+  ramal_id: 'ID do ramal',
+  monitor_id: 'ID do monitor',
+  rack_id: 'ID do rack',
   codigo: 'Código',
   codigo_pessoa: 'Código de pessoa',
+  nome_host: 'Hostname',
+  solicitante_id: 'ID do solicitante',
+  solicitante_nome: 'Solicitante',
+  malote_id: 'ID do malote',
+  malote_ordem: 'Ordem no malote',
+  pedido_pai_id: 'ID do pedido pai',
+  erro_aplicacao: 'Erro na aplicação',
+  alocacao_ativa: 'Alocação ativa',
+  alocacoes_ativas: 'Alocações ativas',
+  aplicado: 'Dados aplicados',
+  solicitacao: 'Solicitação',
+  dados_anteriores: 'Dados anteriores',
+  papel: 'Papel',
+}
+
+// Relações carregadas junto do registro (setor_rel, colaborador...): repetem o
+// que o *_id já mostra. Rótulo calculado só para exibição.
+const CAMPOS_REDUNDANTES = new Set(['recurso_label', 'alocacoes_ativas'])
+function campoRedundante(key: string) {
+  return key.endsWith('_rel') || CAMPOS_REDUNDANTES.has(key)
+}
+
+const ISO_DATA = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
+function formatIsoString(value: string) {
+  if (!ISO_DATA.test(value)) return null
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return null
+  // Data pura (ou meia-noite UTC): mostra só o dia, sem fuso deslocar a data.
+  const soData = value.length === 10 || /T00:00(:00(\.0+)?)?(Z|[+-]00:?00)$/.test(value)
+  if (soData) return d.toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+  return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 }
 
 const AUDIT_TARGET_ROUTES: Record<string, string> = {
@@ -132,7 +164,7 @@ function formatValue(value: unknown): string {
 function getDisplayKeys(...items: unknown[]) {
   const keys = Array.from(
     new Set(items.flatMap(item => Object.keys(asRecord(item))))
-  ).filter(key => !CAMPOS_IGNORADOS.has(key))
+  ).filter(key => !CAMPOS_IGNORADOS.has(key) && !campoRedundante(key))
 
   return keys.sort((a, b) => {
     const aSecondary = CAMPOS_SECUNDARIOS.has(a) ? 1 : 0
@@ -151,7 +183,7 @@ function getChangedKeys(anterior: unknown, novo: unknown) {
 }
 
 function labelForKey(key: string) {
-  return FIELD_LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, char => char.toUpperCase())
+  return FIELD_LABELS[key] || rotuloCampo(key)
 }
 
 function isEmptyValue(value: unknown) {
@@ -168,7 +200,7 @@ function summarizeLongString(value: string) {
   return `${value.slice(0, 180)}... (${value.length.toLocaleString('pt-BR')} caracteres)`
 }
 
-function AuditValue({ value }: { value: unknown }) {
+function AuditValue({ value, depth = 0 }: { value: unknown; depth?: number }) {
   if (isEmptyValue(value)) {
     return <span className="text-slate-400">Não informado</span>
   }
@@ -187,6 +219,8 @@ function AuditValue({ value }: { value: unknown }) {
   }
 
   if (typeof value === 'string') {
+    const data = formatIsoString(value)
+    if (data) return <span>{data}</span>
     return (
       <span className="whitespace-pre-wrap break-words">
         {summarizeLongString(value)}
@@ -204,7 +238,7 @@ function AuditValue({ value }: { value: unknown }) {
         </p>
         {value.slice(0, 4).map((item, index) => (
           <div key={index} className="rounded-md border border-slate-200 bg-white/70 p-2 dark:border-slate-700 dark:bg-slate-950/40">
-            <AuditValue value={item} />
+            <AuditValue value={item} depth={depth + 1} />
           </div>
         ))}
         {value.length > 4 && (
@@ -216,30 +250,126 @@ function AuditValue({ value }: { value: unknown }) {
     )
   }
 
-  const entries = Object.entries(asRecord(value)).filter(([key]) => !CAMPOS_IGNORADOS.has(key))
+  // Dentro de um bloco aninhado, campos vazios só poluem: ficam de fora.
+  const entries = Object.entries(asRecord(value)).filter(([key, nestedValue]) => (
+    !CAMPOS_IGNORADOS.has(key) && !campoRedundante(key) && !isEmptyValue(nestedValue)
+  ))
   if (entries.length === 0) return <span className="text-slate-400">Sem detalhes</span>
+
+  // Do segundo nível em diante vira lista simples "rótulo: valor" em largura total;
+  // grades dentro de grades espremiam o texto até uma letra por linha.
+  if (depth >= 1) {
+    return (
+      <dl className="space-y-1.5 border-l-2 border-slate-200 pl-3 dark:border-slate-700">
+        {entries.map(([key, nestedValue]) => {
+          const objeto = Boolean(nestedValue) && typeof nestedValue === 'object'
+          return (
+            <div key={key} className={objeto ? 'space-y-1' : 'grid grid-cols-[minmax(7rem,38%)_1fr] gap-x-3'}>
+              <dt className="text-xs font-medium leading-5 text-slate-500 dark:text-slate-400">{labelForKey(key)}</dt>
+              <dd className="min-w-0 text-sm leading-5 text-slate-900 dark:text-slate-100">
+                <AuditValue value={nestedValue} depth={depth + 1} />
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+    )
+  }
 
   return (
     <div className="grid gap-2 sm:grid-cols-2">
-      {entries.map(([key, nestedValue]) => (
-        <div key={key} className="min-w-0 rounded-md bg-slate-100/70 px-2.5 py-2 dark:bg-slate-800/70">
-          <p className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-            {labelForKey(key)}
-          </p>
-          <p className="mt-1 text-sm text-slate-800 dark:text-slate-200">
-            <AuditValue value={nestedValue} />
-          </p>
-        </div>
-      ))}
+      {entries.map(([key, nestedValue]) => {
+        const objeto = Boolean(nestedValue) && typeof nestedValue === 'object'
+        return (
+          <div
+            key={key}
+            className={cn('min-w-0 rounded-md bg-slate-100/70 px-2.5 py-2 dark:bg-slate-800/70', objeto && 'sm:col-span-2')}
+          >
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {labelForKey(key)}
+            </div>
+            <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
+              <AuditValue value={nestedValue} depth={depth + 1} />
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
 
+/** Na auditoria o ID é o dado; o nome aparece ao lado só para ajudar a ler. */
 function ReferenciaValue({ id }: { id: string }) {
   const referencias = useContext(ReferenciasContext)
   const rotulo = referencias[id.toLowerCase()]
-  if (!rotulo) return <span className="break-all font-mono text-xs">{id}</span>
-  return <span title={id}>{rotulo}</span>
+  return (
+    <span className="inline-flex min-w-0 flex-col">
+      <span className="break-all font-mono text-xs">{id}</span>
+      {rotulo && <span className="text-xs text-slate-500 dark:text-slate-400">{rotulo}</span>}
+    </span>
+  )
+}
+
+const GRUPOS_LOTE: Array<[string, string, string]> = [
+  ['colaboradores', 'Colaboradores', 'colaboradores'],
+  ['maquinas', 'Máquinas', 'maquinas'],
+  ['notebooks', 'Notebooks', 'notebooks'],
+  ['aparelhos', 'Aparelhos', 'aparelhos'],
+  ['impressoras', 'Impressoras', 'impressoras'],
+  ['ramais', 'Ramais', 'ramais'],
+  ['racks', 'Racks', 'racks'],
+]
+
+/** Processo em lote: lista, por tipo, cada item que saiu do setor (nome + ID). */
+function LoteAuditView({ log }: { log: AuditLog }) {
+  const referencias = useContext(ReferenciasContext)
+  const anteriores = asRecord(log.dados_anteriores)
+  const desvinculados = asRecord(anteriores.desvinculados)
+  const ids = (valor: unknown) => (Array.isArray(valor) ? valor.filter((id): id is string => typeof id === 'string') : [])
+  const grupos = [
+    ...GRUPOS_LOTE.map(([chave, titulo, tabela]) => ({ titulo, tabela, itens: ids(desvinculados[chave]) })),
+    { titulo: 'Empréstimos de notebook encerrados', tabela: 'notebooks', itens: ids(anteriores.emprestimos_encerrados) },
+    { titulo: 'Notebooks emprestados que perderam o setor', tabela: 'notebooks', itens: ids(anteriores.emprestimos_sem_setor) },
+    { titulo: 'Alocações de monitor encerradas', tabela: '', itens: ids(anteriores.alocacoes_monitores_encerradas) },
+  ].filter(grupo => grupo.itens.length > 0)
+
+  if (grupos.length === 0) {
+    return <p className="text-sm text-slate-500 dark:text-slate-400">Nenhum item estava vinculado ao setor.</p>
+  }
+  return (
+    <div className="space-y-4">
+      {grupos.map(grupo => (
+        <div key={grupo.titulo}>
+          <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            {grupo.titulo} <span className="font-normal text-slate-400">({grupo.itens.length})</span>
+          </p>
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+            {grupo.itens.map(id => {
+              const rotulo = referencias[id.toLowerCase()]
+              const rota = grupo.tabela ? AUDIT_TARGET_ROUTES[grupo.tabela] : undefined
+              const conteudo = (
+                <>
+                  <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{rotulo ?? 'Registro sem nome'}</span>
+                  <span className="block break-all font-mono text-[11px] text-slate-400">{id}</span>
+                </>
+              )
+              return (
+                <li key={id}>
+                  {rota ? (
+                    <a href={`${rota}?inspect=${encodeURIComponent(id)}`} className="block px-3 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                      {conteudo}
+                    </a>
+                  ) : (
+                    <div className="px-3 py-2">{conteudo}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function getAuditTargetHref(log: AuditLog) {
@@ -493,7 +623,7 @@ function FieldRow({
     >
       <div className="mb-2 flex items-center gap-2">
         {marker && <span className="text-sm font-bold text-current">{marker}</span>}
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
           {labelForKey(name)}
         </p>
       </div>
@@ -780,7 +910,7 @@ export function AuditLogModal({ log, onClose }: Props) {
           </div>
           <div className="ml-3 flex shrink-0 items-center gap-2">
             {headerTarget && <TargetLink log={log} href={headerTarget} />}
-            <button
+            <button aria-label="Fechar"
               type="button"
               onClick={onClose}
               className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
@@ -901,6 +1031,19 @@ export function AuditLogModal({ log, onClose }: Props) {
             </div>
           )}
 
+          {/* Processo em lote (setor desativado/excluído) */}
+          {log.acao === 'LOTE' && (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <ArrowRight className="w-4 h-4 text-slate-400" />
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                  Itens desvinculados
+                </h3>
+              </div>
+              <LoteAuditView log={log} />
+            </div>
+          )}
+
           {/* ALOCAR / DESALOCAR */}
           {(log.acao === 'ALOCAR' || log.acao === 'DESALOCAR') && (
             <div>
@@ -915,7 +1058,7 @@ export function AuditLogModal({ log, onClose }: Props) {
           )}
 
           {/* Fallback — dados individuais para ações não mapeadas */}
-          {!isComparable && log.acao !== 'CREATE' && log.acao !== 'DELETE' && log.acao !== 'ALOCAR' && log.acao !== 'DESALOCAR' && log.acao !== 'RESTAURAR' && (temNovo || temAnterior) && (
+          {!isComparable && log.acao !== 'CREATE' && log.acao !== 'DELETE' && log.acao !== 'ALOCAR' && log.acao !== 'DESALOCAR' && log.acao !== 'RESTAURAR' && log.acao !== 'LOTE' && (temNovo || temAnterior) && (
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <FileText className="w-4 h-4 text-slate-400" />

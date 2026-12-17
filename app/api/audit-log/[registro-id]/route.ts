@@ -79,6 +79,28 @@ function payloadDoLogTemColaborador(log: { dados_anteriores: unknown; dados_novo
   return hasColaborador(log.dados_anteriores) || hasColaborador(log.dados_novos)
 }
 
+/** Processos em lote (ex.: setor desativado/excluído) que mexeram neste registro. */
+async function logsDeLote(registroId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(registroId)) return []
+  const linhas = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM audit_log
+     WHERE acao = 'LOTE'
+       AND strpos(lower(COALESCE(dados_anteriores::text, '')), ${registroId.toLowerCase()}) > 0
+     ORDER BY created_at DESC
+     LIMIT 50
+  `
+  if (linhas.length === 0) return []
+  return prisma.audit_log.findMany({ where: { id: { in: linhas.map(linha => linha.id) } } })
+}
+
+function juntarLogs<T extends { id: string; created_at: Date | null }>(...listas: T[][]) {
+  const porId = new Map<string, T>()
+  for (const log of listas.flat()) porId.set(log.id, log)
+  return Array.from(porId.values())
+    .sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
+    .slice(0, 100)
+}
+
 export async function GET(request: Request, { params }: Props) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
@@ -103,7 +125,8 @@ export async function GET(request: Request, { params }: Props) {
     take: 100,
   })
 
-  if (tabela !== 'colaboradores') return NextResponse.json(await enriquecerAuditoria(logsBase))
+  const lote = tabela === 'setores' ? [] : await logsDeLote(registro_id)
+  if (tabela !== 'colaboradores') return NextResponse.json(await enriquecerAuditoria(juntarLogs(logsBase, lote)))
 
   const ativoIds = await ativoIdsDoColaborador(registro_id)
   const logsPorAtivo = ativoIds.length > 0
@@ -116,13 +139,7 @@ export async function GET(request: Request, { params }: Props) {
         take: 100,
       })
     : []
-  const dedupe = new Map<string, (typeof logsBase)[number]>()
-  for (const log of [...logsBase, ...logsPorAtivo.filter(log => payloadDoLogTemColaborador(log, registro_id))]) {
-    dedupe.set(log.id, log)
-  }
-  const logs = Array.from(dedupe.values())
-    .sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
-    .slice(0, 100)
+  const logs = juntarLogs(logsBase, logsPorAtivo.filter(log => payloadDoLogTemColaborador(log, registro_id)), lote)
 
   return NextResponse.json(await enriquecerAuditoria(logs))
 }

@@ -10,7 +10,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { DetailField, DetailSection } from "@/components/modals/detail-field";
-import { ConfirmDialog } from "@/components/modals/confirm-dialog";
 import { HistoricoPanel } from "@/components/modals/historico-panel";
 import { ColaboradorAlocacoes } from "@/components/modals/colaborador-alocacoes";
 import { useCrud } from "@/hooks/use-crud";
@@ -60,7 +59,7 @@ export function ColaboradorModal({ colaborador, onClose, onRefresh }: Props) {
  const [loadingAlocacoes, setLoadingAlocacoes] = useState(false);
  const [inativando, setInativando] = useState(false);
 
- const { update, remove, saving, deleting } = useCrud("colaboradores", () => {
+ const { update, saving } = useCrud("colaboradores", () => {
   onRefresh();
   onClose();
  });
@@ -194,7 +193,7 @@ export function ColaboradorModal({ colaborador, onClose, onRefresh }: Props) {
         </div>
        )}
       </div>
-      <button
+      <button aria-label="Fechar"
        type="button"
        onClick={onClose}
        className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition"

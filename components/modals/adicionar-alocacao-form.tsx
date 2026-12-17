@@ -190,7 +190,7 @@ export function AdicionarAlocacaoForm({ colaboradorId, onSuccess }: Props) {
         <p className="text-xs font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wide">
           Nova Alocação
         </p>
-        <button
+        <button aria-label="Fechar"
           type="button"
           onClick={() => { setOpen(false); setQuery(''); setSelected(null) }}
           className="text-slate-400 hover:text-slate-600 transition"
@@ -249,7 +249,7 @@ export function AdicionarAlocacaoForm({ colaboradorId, onSuccess }: Props) {
             className="flex-1 text-sm bg-transparent outline-none text-slate-900 dark:text-slate-100 placeholder-slate-400"
           />
           {(selected || query) && (
-            <button
+            <button aria-label="Limpar seleção"
               type="button"
               onClick={() => { setSelected(null); setQuery(''); setResults([]); setShowDropdown(false) }}
               className="text-slate-400 hover:text-slate-600 transition shrink-0"

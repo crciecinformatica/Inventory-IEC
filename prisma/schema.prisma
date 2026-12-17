@@ -67,6 +67,9 @@ model setores {
   created_at            DateTime?       @default(now()) @db.Timestamptz(6)
   ativo                 Boolean         @default(true)
   descricao             String?
+  excluido_em           DateTime?       @db.Timestamptz(6)
+  excluido_por          String?
+  excluido_snapshot     Json?
   aparelhos             aparelhos[]
   colaboradores         colaboradores[]
   impressoras           impressoras[]
@@ -80,6 +83,7 @@ model setores {
 
   @@index([ativo], map: "idx_setores_ativo")
   @@index([nome], map: "idx_setores_nome")
+  @@index([excluido_em], map: "idx_setores_excluido_em")
 }
 
 model localidades {

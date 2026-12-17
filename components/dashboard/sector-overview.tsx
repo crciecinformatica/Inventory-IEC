@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import {
   Activity,
   ArrowUpRight,
@@ -13,9 +14,12 @@ import {
   Phone,
   Smartphone,
   Users,
+  X,
 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { DonutChart, donutSlots } from '@/components/charts/donut-chart'
+import { useFiltrosNaUrl } from '@/hooks/use-filtros-na-url'
 
 export interface SectorOverviewRow {
   id: string
@@ -41,37 +45,7 @@ export interface LocationOverviewScope {
   setores: SectorOverviewRow[]
 }
 
-const chartColors = [
-  '#3b82f6',
-  '#8b5cf6',
-  '#06b6d4',
-  '#10b981',
-  '#f59e0b',
-  '#ef4444',
-  '#14b8a6',
-  '#6366f1',
-  '#ec4899',
-  '#84cc16',
-  '#f97316',
-  '#22c55e',
-  '#0ea5e9',
-  '#a855f7',
-  '#eab308',
-  '#f43f5e',
-]
-
-const locationColors = [
-  '#2563eb',
-  '#0f766e',
-  '#7c3aed',
-  '#b45309',
-  '#be123c',
-  '#0891b2',
-  '#4d7c0f',
-  '#4338ca',
-  '#a21caf',
-  '#475569',
-]
+const locationColors = ['#2563eb', '#0f766e', '#7c3aed', '#b45309', '#be123c', '#0891b2', '#4d7c0f', '#4338ca', '#a21caf', '#475569']
 
 function getLocationColor(index: number) {
   return locationColors[index % locationColors.length]
@@ -97,14 +71,22 @@ export function SectorOverview({
   collaboratorLabel?: string
   filterParam?: string
 }) {
-  const [selectedSectorIds, setSelectedSectorIds] = useState<string[]>([])
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
-  const [locationsOpen, setLocationsOpen] = useState(false)
+  // O que está selecionado vive no link (?localidade_id=...&setor_id=a,b): dá para copiar, recarregar e voltar.
+  const searchParams = useSearchParams()
+  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(() => searchParams.get('localidade_id'))
+  const [selectedSectorIds, setSelectedSectorIds] = useState<string[]>(() => {
+    const doLink = (searchParams.get(filterParam) ?? '').split(',').map(id => id.trim()).filter(Boolean)
+    const escopo = locationScopes.find(location => location.id === searchParams.get('localidade_id'))?.setores ?? setores
+    return doLink.filter(id => escopo.some(row => row.id === id))
+  })
+  const [locationsOpen, setLocationsOpen] = useState(() => Boolean(searchParams.get('localidade_id')))
   const [pendingHref, setPendingHref] = useState<string | null>(null)
   const selectedLocation = locationScopes.find(location => location.id === selectedLocationId) ?? null
+  // Unidade escolhida mas sem setores com itens: mostra vazio em vez de voltar para "todas".
   const selectedLocationIndex = selectedLocation ? locationScopes.findIndex(location => location.id === selectedLocation.id) : -1
   const selectedLocationColor = selectedLocationIndex >= 0 ? getLocationColor(selectedLocationIndex) : '#64748b'
-  const scopedSetores = selectedLocation?.setores ?? setores
+  const scopedSetores = selectedLocationId ? (selectedLocation?.setores ?? []) : setores
+  useFiltrosNaUrl({ localidade_id: selectedLocationId, [filterParam]: selectedSectorIds.join(',') || null })
 
   const totals = {
     aparelhos: scopedSetores.reduce((sum, row) => sum + row.counts.aparelhos, 0),
@@ -186,96 +168,89 @@ export function SectorOverview({
 
       {locationScopes.length > 0 && (
         <div className="mb-4 rounded-lg border border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40">
-          <button
-            type="button"
-            onClick={() => setLocationsOpen(value => !value)}
-            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left"
-          >
-            <span className="flex min-w-0 items-center gap-2">
+          <div className="flex items-center justify-between gap-3 px-3 py-2">
+            <button
+              type="button"
+              onClick={() => setLocationsOpen(value => !value)}
+              aria-expanded={locationsOpen}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md"
+            >
               <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: selectedLocationColor }} />
+              <span className="h-2 w-2 shrink-0 rounded-full transition-colors" style={{ backgroundColor: selectedLocationColor }} />
               <span className="truncate text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
                 Unidade: {selectedLocation?.nome ?? 'Todas'}
               </span>
-            </span>
-            <span className="flex items-center gap-3">
-            {selectedLocation && (
-              <span
-                onClick={(event) => {
-                  event.stopPropagation()
-                  selectLocation(null)
-                }}
-                className="text-[11px] font-medium text-blue-600 transition hover:text-blue-700 dark:text-blue-400"
-              >
-                Todas as unidades
-              </span>
-            )}
-              <ChevronDown className={cn('h-3.5 w-3.5 text-slate-400 transition', locationsOpen && 'rotate-180')} />
-            </span>
-          </button>
-          {locationsOpen && (
-          <div className="grid gap-2 border-t border-slate-100 p-3 dark:border-slate-800 sm:grid-cols-2 xl:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => selectLocation(null)}
-              className={cn(
-                'relative rounded-lg border border-l-4 bg-white px-3 py-2 text-left transition focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900',
-                !selectedLocationId
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/20'
-                  : 'border-transparent hover:bg-blue-50 dark:hover:bg-blue-950/20'
-              )}
-              style={{ borderLeftColor: '#64748b' }}
-            >
-              {!selectedLocationId && (
-                <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white">
-                  x
-                </span>
-              )}
-              <span className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                <span className="h-2 w-2 rounded-full bg-slate-500" />
-                Todas
-              </span>
-              <span className="text-[11px] text-slate-400">Visão geral do inventário</span>
+              <ChevronDown className={cn('ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200', locationsOpen && 'rotate-180')} />
             </button>
-            {locationScopes.map((location, index) => {
-              const selected = selectedLocationId === location.id
-              const totalAssets = location.counts.maquinas + location.counts.notebooks + location.counts.aparelhos + location.counts.impressoras + location.counts.ramais + location.counts.racks
-              const locationColor = getLocationColor(index)
-              return (
-                <button
-                  key={location.id}
+            <AnimatePresence initial={false}>
+              {selectedLocationId && (
+                <motion.button
                   type="button"
-                  onClick={() => selectLocation(selected ? null : location.id)}
-                  className={cn(
-                    'relative rounded-lg border border-l-4 bg-white px-3 py-2 text-left transition focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900',
-                    selected
-                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/20'
-                      : 'border-transparent hover:bg-blue-50 dark:hover:bg-blue-950/20'
-                  )}
-                  style={{ borderLeftColor: locationColor }}
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  transition={{ duration: 0.15 }}
+                  onClick={() => selectLocation(null)}
+                  aria-label="Limpar unidade"
+                  className="flex shrink-0 items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-600 transition hover:bg-blue-500/20 dark:text-blue-400"
                 >
-                  {selected && (
-                    <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white">
-                      x
-                    </span>
-                  )}
-                  <span className="mb-1 flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: locationColor }} />
-                      <span className="truncate">{location.nome}</span>
-                    </span>
-                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-                      {location.setores.length} setores
-                    </span>
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    {totalAssets.toLocaleString('pt-BR')} ativos · {location.counts.colaboradores.toLocaleString('pt-BR')} colaboradores ativos
-                  </span>
-                </button>
-              )
-            })}
+                  <X className="h-3 w-3" />
+                  Todas
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
-          )}
+          <AnimatePresence initial={false}>
+            {locationsOpen && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                className="overflow-hidden"
+              >
+                <div className="grid gap-2 border-t border-slate-100 p-3 dark:border-slate-800 sm:grid-cols-2 xl:grid-cols-4">
+                  {[{ id: null as string | null, nome: 'Todas', detalhe: 'Visão geral do inventário', cor: '#64748b', setores: null as number | null }, ...locationScopes.map((location, index) => ({
+                    id: location.id as string | null,
+                    nome: location.nome,
+                    detalhe: `${(location.counts.maquinas + location.counts.notebooks + location.counts.aparelhos + location.counts.impressoras + location.counts.ramais + location.counts.racks).toLocaleString('pt-BR')} ativos · ${location.counts.colaboradores.toLocaleString('pt-BR')} colaboradores ativos`,
+                    cor: getLocationColor(index),
+                    setores: location.setores.length as number | null,
+                  }))].map(option => {
+                    const selected = option.id === selectedLocationId
+                    return (
+                      <button
+                        key={option.id ?? 'todas'}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => selectLocation(selected ? null : option.id)}
+                        className={cn(
+                          'group relative rounded-lg border border-l-4 px-3 py-2 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
+                          selected
+                            ? 'border-blue-500/60 bg-blue-50 ring-1 ring-blue-500/60 dark:bg-blue-950/30'
+                            : 'border-transparent bg-white hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-blue-950/20'
+                        )}
+                        style={{ borderLeftColor: option.cor }}
+                      >
+                        <span className="mb-1 flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: option.cor }} />
+                            <span className="truncate">{option.nome}</span>
+                          </span>
+                          {option.setores !== null && (
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                              {option.setores} {option.setores === 1 ? 'setor' : 'setores'}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-slate-400">{option.detalhe}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
 

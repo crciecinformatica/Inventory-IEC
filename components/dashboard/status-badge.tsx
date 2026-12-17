@@ -1,7 +1,5 @@
 import { cn } from '@/lib/utils'
 import {
-  mapStatusSolicitacao,
-  mapPrioridade,
   STATUS_SOLICITACAO_MAP,
   PRIORIDADE_MAP,
 } from '@/lib/utils'

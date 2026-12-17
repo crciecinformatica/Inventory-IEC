@@ -141,6 +141,8 @@ export function DataTable<T>({
 
   const [sorting, setSorting] = useState<SortingState>([])
 
+  // React Compiler não está ativo (next.config); o aviso de memoização do TanStack não se aplica.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,
@@ -351,6 +353,8 @@ export function DataTable<T>({
           </p>
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
+              aria-label="Página anterior"
               onClick={() => onPageChange(page - 1)}
               disabled={page <= 1}
               className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
@@ -361,6 +365,8 @@ export function DataTable<T>({
               {page} / {totalPages || 1}
             </span>
             <button
+              type="button"
+              aria-label="Próxima página"
               onClick={() => onPageChange(page + 1)}
               disabled={page >= totalPages}
               className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition"

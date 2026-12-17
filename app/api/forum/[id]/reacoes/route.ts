@@ -5,9 +5,8 @@ import { prisma } from '@/lib/prisma'
 import { getAuditSession, registrarAuditoria } from '@/lib/audit'
 
 export const runtime = 'nodejs'
-type Props = { params: Promise<{ id: string }> }
 
-export async function POST(request: Request, { params }: Props) {
+export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })

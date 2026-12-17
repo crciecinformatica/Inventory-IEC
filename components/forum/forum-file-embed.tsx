@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { FileIcon, Trash2, X, Download, ZoomIn } from 'lucide-react'
-import { AnimatedDialogFrame } from '@/components/layout/motion-primitives' // Opcional se você quiser usar a sua animação, mas faremos nativo abaixo para garantir
+import { FileIcon, Trash2, X, Download } from 'lucide-react'
 
 interface ForumFileEmbedProps {
   id: string
@@ -59,6 +58,7 @@ export function ForumFileEmbed({
       <>
         {/* Miniatura no Fórum */}
         <div className="relative group inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 max-w-full">
+          {/* eslint-disable-next-line @next/next/no-img-element -- arquivo enviado (URL pública do Storage), tamanho livre */}
           <img 
             src={url_publica} 
             alt={nome_original} 
@@ -120,7 +120,7 @@ export function ForumFileEmbed({
                 >
                   <Download className="w-5 h-5" />
                 </a>
-                <button 
+                <button aria-label="Fechar" 
                   onClick={() => setIsFullscreen(false)}
                   className="text-white/80 hover:text-white transition p-2 bg-white/10 hover:bg-white/20 rounded-full"
                   title="Fechar (Esc)"
@@ -131,6 +131,7 @@ export function ForumFileEmbed({
             </div>
 
             {/* Imagem em tamanho real (Maximizada) */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- arquivo enviado (URL pública do Storage), tamanho livre */}
             <img 
               src={url_publica} 
               alt={nome_original} 

@@ -5,18 +5,21 @@ import { AnimatePresence } from 'motion/react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/tables/data-table'
 import {
-  AuditOverviewPanel,
   notifyOverviewFilter,
   type OverviewFilter,
 } from '@/components/tables/device-overview-panel'
 import type { OverviewExportConfig } from '@/components/tables/overview-export-menu'
 import { PageHeader } from '@/components/layout/page-header'
 import { INVENTORY_MOBILE_VIEWS, MobileSectionNav, type InventoryMobileView } from '@/components/layout/mobile-section-nav'
+import { AuditAnalytics } from '@/components/movimentacoes/audit-analytics'
+import { PERIODO_PADRAO, limitarPeriodo, type Periodo } from '@/components/movimentacoes/periodo-filtro'
+import { useFiltrosNaUrl } from '@/hooks/use-filtros-na-url'
 import { AuditLogModal } from '@/components/modals/audit-log-modal'
 import { useFetchData } from '@/hooks/use-fetch-data'
 import { Search } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ACAO_COLORS, ACAO_LABELS, TABELAS_OPCOES, type AuditLog } from '@/lib/audit-constants'
+import { cn } from '@/lib/utils'
 import { useInspectNavigation } from '@/hooks/use-inspect-navigation'
 
 function AcaoBadge({ acao }: { acao: string }) {
@@ -41,6 +44,69 @@ export default function MovimentacoesPage() {
   const [usuarioId, setUsuarioId] = useState(searchParams.get('usuario_id') || '')
   const [usuarioLabel, setUsuarioLabel] = useState(searchParams.get('usuario_label') || '')
   const [edicoes, setEdicoes] = useState(searchParams.get('edicoes') === '1' ? '1' : '')
+  // Padrão: últimos 30 dias; dá para ampliar até o registro mais antigo.
+  const [periodo, setPeriodo] = useState<Periodo>(() => {
+    const de = searchParams.get('from')
+    const ate = searchParams.get('to')
+    if (de || ate) return limitarPeriodo({ de: de ?? '', ate: ate ?? '' })
+    // Vindo de "Ver ações" (usuário) sem datas: a janela é achada abaixo, a partir das ações do usuário.
+    return PERIODO_PADRAO
+  })
+  const [ajustandoJanela, setAjustandoJanela] = useState(() =>
+    !searchParams.get('from') && !searchParams.get('to') && Boolean(searchParams.get('usuario_id')))
+  useEffect(() => {
+    if (!ajustandoJanela) return
+    let cancelado = false
+    async function acharJanela() {
+      try {
+        const base = new URLSearchParams({ page: '1', limit: '1', sort: 'created_at', usuario_id: usuarioId })
+        const [recente, antigo] = await Promise.all([
+          fetch(`/api/audit-log?${base}&dir=desc`).then(r => r.json()),
+          fetch(`/api/audit-log?${base}&dir=asc`).then(r => r.json()),
+        ])
+        const fim = recente.data?.[0]?.created_at ? new Date(recente.data[0].created_at) : null
+        const inicio = antigo.data?.[0]?.created_at ? new Date(antigo.data[0].created_at) : null
+        if (!cancelado && fim) {
+          const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          // No máximo 30 dias terminando na última ação; se tudo cabe em menos, começa na primeira.
+          const trinta = new Date(fim); trinta.setDate(trinta.getDate() - 29)
+          const de = inicio && inicio > trinta ? inicio : trinta
+          setPeriodo({ de: iso(de), ate: iso(fim) })
+        }
+      } catch (error) {
+        console.error('[audit janela do usuário]', error)
+      } finally {
+        if (!cancelado) setAjustandoJanela(false)
+      }
+    }
+    void acharJanela()
+    return () => { cancelado = true }
+  }, [ajustandoJanela, usuarioId])
+  const periodoPadrao = periodo.de === PERIODO_PADRAO.de && periodo.ate === PERIODO_PADRAO.ate
+  useFiltrosNaUrl({
+    from: periodoPadrao ? null : periodo.de || null,
+    to: periodoPadrao ? null : periodo.ate || null,
+  })
+  // Registro mais antigo dentro dos filtros atuais (sem o período): o calendário não vai antes dele.
+  const [primeiraData, setPrimeiraData] = useState<string | undefined>()
+  useEffect(() => {
+    let cancelado = false
+    const params = new URLSearchParams({ page: '1', limit: '1', sort: 'created_at', dir: 'asc' })
+    if (tabela) params.set('tabela', tabela)
+    if (acao) params.set('acao', acao)
+    if (usuario) params.set('usuario', usuario)
+    if (usuarioId) params.set('usuario_id', usuarioId)
+    fetch(`/api/audit-log?${params}`)
+      .then(r => r.json())
+      .then(json => {
+        const c = json.data?.[0]?.created_at
+        if (cancelado || !c) return
+        const d = new Date(c)
+        setPrimeiraData(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+      })
+      .catch(() => {})
+    return () => { cancelado = true }
+  }, [tabela, acao, usuario, usuarioId])
   const [overviewData, setOverviewData] = useState<AuditLog[]>([])
   const [overviewTotal, setOverviewTotal] = useState(0)
   const [overviewLoading, setOverviewLoading] = useState(true)
@@ -55,7 +121,7 @@ export default function MovimentacoesPage() {
 
   const { data, total, totalPages, loading } = useFetchData<AuditLog>(
     'audit-log',
-    { tabela, acao, usuario, usuario_id: usuarioId, edicoes },
+    { tabela, acao, usuario, usuario_id: usuarioId, edicoes, from: periodo.de, to: periodo.ate },
     page,
     refreshKey
   )
@@ -264,6 +330,8 @@ export default function MovimentacoesPage() {
         const params = new URLSearchParams({ page: '1', limit: '10000', sort: 'created_at', dir: 'desc' })
         if (tabela) params.set('tabela', tabela)
         if (acao) params.set('acao', acao)
+        if (periodo.de) params.set('from', periodo.de)
+        if (periodo.ate) params.set('to', periodo.ate)
         const res = await fetch(`/api/audit-log?${params}`)
         const json = await res.json()
         if (!cancelled) {
@@ -279,7 +347,7 @@ export default function MovimentacoesPage() {
 
     fetchOverview()
     return () => { cancelled = true }
-  }, [refreshKey, tabela, acao])
+  }, [refreshKey, tabela, acao, periodo.de, periodo.ate])
 
   const columns = useMemo<ColumnDef<AuditLog, unknown>[]>(() => [
     {
@@ -370,6 +438,7 @@ export default function MovimentacoesPage() {
         <option value="UPDATE">Edição</option>
         <option value="DELETE">Exclusão</option>
         <option value="RESTAURAR">Restauração</option>
+        <option value="LOTE">Processo em lote</option>
         <option value="ALOCAR">Alocação</option>
         <option value="DESALOCAR">Desalocação</option>
         <option value="EDITAR_ALOCACAO">Edição de Alocação</option>
@@ -415,13 +484,16 @@ export default function MovimentacoesPage() {
         total={total}
       />
 
-      <section className={mobileView === 'overview' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block'}>
-        <AuditOverviewPanel
-          total={overviewPanelTotal}
+      <section className={cn('mb-4', mobileView === 'overview' ? 'block animate-in fade-in slide-in-from-bottom-2 duration-200 lg:block' : 'hidden lg:block')}>
+        <AuditAnalytics
+          periodo={periodo}
+          onPeriodoChange={p => { setPeriodo(p); setPage(1) }}
+          primeiraData={primeiraData}
           items={overviewPanelData}
-          activeFilters={auditOverviewActiveFilters}
+          total={overviewPanelTotal}
           isLoading={overviewLoading}
           onFilter={applyOverviewFilter}
+          activeKeys={(auditOverviewActiveFilters ?? []).map(f => `${f.kind}:${f.value ?? ''}`)}
           exportConfig={overviewExportConfig}
         />
       </section>

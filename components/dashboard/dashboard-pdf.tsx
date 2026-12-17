@@ -209,11 +209,6 @@ function buildSetores(items: any[]) {
   .slice(0, 9);
 }
 
-function formatDatePdf(d: string | null | undefined) {
- if (!d) return "—";
- return new Date(d).toLocaleDateString("pt-BR");
-}
-
 // ──── Seção genérica ────────────────────────────────────────────────────────
 
 interface SectionProps {
@@ -233,10 +228,6 @@ function Section({
  color,
  items,
  total,
- getIdentifier,
- getModelo,
- getSetor,
- getExtra,
 }: SectionProps) {
  const alocados = items.filter(
   (i) => (i.alocacoes_ativas?.length ?? 0) > 0 || i.alocacao_ativa,
@@ -331,51 +322,6 @@ function Section({
     </View>
    )}
 
-   {/* Tabela de itens
-      <View style={[s.table, { marginTop: 10 }]}>
-        <View style={s.tableHeader}>
-          <Text style={[s.tableHeaderCell, { flex: 2 }]}>Identificador</Text>
-          <Text style={[s.tableHeaderCell, { flex: 2 }]}>Modelo</Text>
-          <Text style={[s.tableHeaderCell, { flex: 2 }]}>Setor</Text>
-          {getExtra && <Text style={[s.tableHeaderCell, { flex: 1.5 }]}>Info</Text>}
-          <Text style={[s.tableHeaderCell, { flex: 3 }]}>Alocado a</Text>
-          <Text style={[s.tableHeaderCell, { flex: 1.5 }]}>Desde</Text>
-        </View>
-        {items.slice(0, 80).map((item, idx) => {
-          const alocacoes = item.alocacoes_ativas ?? (item.alocacao_ativa ? [item.alocacao_ativa] : [])
-          const primeiroColab = alocacoes[0]?.colaborador?.nome ?? null
-          const dataInicio = alocacoes[0]?.data_inicio ?? null
-          const rowStyle = idx % 2 === 0 ? s.tableRow : s.tableRowAlt
-          return (
-            <View key={item.id} style={rowStyle}>
-              <Text style={[s.tableCell, { flex: 2 }]}>{getIdentifier(item)}</Text>
-              <Text style={[s.tableCell, { flex: 2 }]}>{getModelo(item)}</Text>
-              <Text style={[s.tableCell, { flex: 2 }]}>{getSetor(item)}</Text>
-              {getExtra && <Text style={[s.tableCell, { flex: 1.5 }]}>{getExtra(item)}</Text>}
-              {primeiroColab ? (
-                <View style={{ flex: 3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={s.tableCellGreen}>{primeiroColab}</Text>
-                  {alocacoes.length > 1 && (
-                    <View style={s.badgeGreen}>
-                      <Text style={s.badgeGreenText}>+{alocacoes.length - 1}</Text>
-                    </View>
-                  )}
-                </View>
-              ) : (
-                <Text style={[s.tableCellGray, { flex: 3 }]}>Livre</Text>
-              )}
-              <Text style={[s.tableCell, { flex: 1.5 }]}>{formatDatePdf(dataInicio)}</Text>
-            </View>
-          )
-        })}
-        {items.length > 80 && (
-          <View style={[s.tableRow, { backgroundColor: c.slate50 }]}>
-            <Text style={[s.tableCellGray, { flex: 1 }]}>
-              + {items.length - 80} itens omitidos — veja a listagem completa no sistema.
-            </Text>
-          </View>
-        )}
-      </View> */}
   </View>
  );
 }
@@ -414,7 +360,7 @@ export function DashboardPDF({ data }: Props) {
 
  return (
   <Document
-   title="Dashboard IEC — Inventário de TI"
+   title="Dashboard IEC - Inventário de TI"
    author="IEC Inventário"
    creator="IEC Inventário"
   >
@@ -566,7 +512,7 @@ export function DashboardPDF({ data }: Props) {
 
     {/* Footer */}
     <View style={s.footer} fixed>
-     <Text style={s.footerText}>IEC Inventário TI — Relatório Geral</Text>
+     <Text style={s.footerText}>IEC Inventário TI - Relatório Geral</Text>
      <Text
       style={s.pageNumber}
       render={({ pageNumber, totalPages }) =>
@@ -604,7 +550,7 @@ export function DashboardPDF({ data }: Props) {
      getExtra={(i) => (i.fila ? "Fila" : i.contemplacao ? "Contemplado" : "—")}
     />
     <View style={s.footer} fixed>
-     <Text style={s.footerText}>IEC Inventário TI — Relatório Geral</Text>
+     <Text style={s.footerText}>IEC Inventário TI - Relatório Geral</Text>
      <Text
       style={s.pageNumber}
       render={({ pageNumber, totalPages }) =>

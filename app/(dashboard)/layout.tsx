@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { Sidebar } from '@/components/layout/sidebar'
 import { InspectContextReturn } from '@/components/layout/inspect-context-return'
+import { TituloEmTextosCortados } from '@/components/layout/titulo-em-textos-cortados'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions)
@@ -16,6 +17,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {children}
       </main>
       <InspectContextReturn />
+      <TituloEmTextosCortados />
     </div>
   )
 }

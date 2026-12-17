@@ -52,7 +52,6 @@ export function RamalModal({ ramal, onClose, onRefresh }: Props) {
  });
 
  const { register, handleSubmit } = useForm<FormData>({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   resolver: zodResolver(schema) as any,
   defaultValues: {
    numero_ramal: ramal.numero_ramal,
@@ -97,7 +96,7 @@ export function RamalModal({ ramal, onClose, onRefresh }: Props) {
         </p>
        )}
       </div>
-      <button
+      <button aria-label="Fechar"
        type="button"
        onClick={onClose}
        className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition"

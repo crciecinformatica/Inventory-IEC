@@ -1,5 +1,6 @@
 import { prismaComExcluidos } from '@/lib/prisma'
 import { ehTabelaComExclusao } from '@/lib/exclusao-logica'
+import { rotuloCampo } from '@/lib/rotulo-campo'
 
 // Os registros de auditoria guardam IDs internos (setor_id, colaborador_id,
 // emprestado_colaborador_id, "Alocação aprovada: <uuid>" etc.). Na exibição
@@ -75,7 +76,7 @@ export async function rotulosPorId(idsBrutos: Iterable<string>) {
     ramais, impressoras, racks, monitores, aMaq, aNote, aApa, aRam,
   ] = await Promise.all([
     db.colaboradores.findMany({ where, select: { id: true, nome: true, codigo: true } }),
-    db.setores.findMany({ where, select: { id: true, nome: true } }),
+    db.setores.findMany({ where, select: { id: true, nome: true, excluido_snapshot: true } }),
     db.localidades.findMany({ where, select: { id: true, nome: true } }),
     db.usuarios.findMany({ where, select: { id: true, nome: true } }),
     db.maquinas.findMany({ where, select: { id: true, nome_host: true, endereco_ip: true, identificador: true } }),
@@ -96,7 +97,8 @@ export async function rotulosPorId(idsBrutos: Iterable<string>) {
   }
 
   for (const c of colaboradores) definir(c.id, rotuloColaborador(c))
-  for (const s of setores) definir(s.id, s.nome)
+  // Setor na lixeira tem o nome liberado (sufixo); o original fica no snapshot.
+  for (const s of setores) definir(s.id, (s.excluido_snapshot as { nome_original?: string } | null)?.nome_original ?? s.nome)
   for (const l of localidades) definir(l.id, l.nome)
   for (const u of usuarios) definir(u.id, u.nome)
   for (const m of maquinas) definir(m.id, m.nome_host || m.endereco_ip || m.identificador)
@@ -119,6 +121,8 @@ export function descricaoLegivel(descricao: string | null, rotulos: Map<string, 
   if (!descricao) return descricao
   return descricao
     .replace(/\b([a-z_]+_id):/g, (trecho, campo: string) => (CAMPOS_ID[campo] ? `${CAMPOS_ID[campo]}:` : trecho))
+    // Demais colunas no formato "campo: antes → depois" (ex.: nome_host -> Hostname).
+    .replace(/(^|;\s*|,\s*)([a-z]+(?:_[a-z]+)*):(?=\s*("|vazio|—|\d|true|false|null))/g, (_t, antes: string, campo: string) => `${antes}${rotuloCampo(campo)}:`)
     .replace(UUID_RE, id => rotulos.get(id.toLowerCase()) ?? id)
     .replace(/"—"/g, 'vazio')
     .replace(/\s+—\s+Justificativa:/g, '. Justificativa:')

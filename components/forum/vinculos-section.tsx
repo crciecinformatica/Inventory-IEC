@@ -133,7 +133,7 @@ export function VinculosSection({ vinculos, compact = false }: { vinculos: Vincu
                     <>
                       <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{open.items.length} {cfg.label}</p>
-                        <button type="button" onClick={() => { setOpenGroup(null); setAnchor(null) }} className="rounded-md p-1 text-slate-500 transition hover:bg-slate-800 hover:text-white">
+                        <button aria-label="Fechar" type="button" onClick={() => { setOpenGroup(null); setAnchor(null) }} className="rounded-md p-1 text-slate-500 transition hover:bg-slate-800 hover:text-white">
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>

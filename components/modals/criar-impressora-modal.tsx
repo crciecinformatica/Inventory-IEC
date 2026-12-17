@@ -43,7 +43,7 @@ export function CriarImpressoraModal({ onClose, onRefresh }: Props) {
     <AnimatedSheetFrame onClose={onClose}>
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Nova Impressora</h2>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
+          <button aria-label="Fechar" type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-5">
           <form id="criar-imp-form" onSubmit={handleSubmit((data) => create({ ...data, setor_id: setorId, localidade_id: localidadeId }))} noValidate>

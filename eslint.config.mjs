@@ -13,6 +13,14 @@ const eslintConfig = defineConfig([
       "react-hooks/purity": "off",
       "react/no-unescaped-entities": "off",
       "react/display-name": "off",
+      // `const { campoA, campoB, ...resto } = obj` é o jeito usado para
+      // descartar campos antes de gravar; `_` marca parâmetro ignorado.
+      "@typescript-eslint/no-unused-vars": ["warn", {
+        ignoreRestSiblings: true,
+        argsIgnorePattern: "^_",
+        varsIgnorePattern: "^_",
+        caughtErrorsIgnorePattern: "^_",
+      }],
     },
   },
   // Override default ignores of eslint-config-next.
