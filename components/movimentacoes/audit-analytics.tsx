@@ -24,6 +24,10 @@ const TICK = { fill: '#94a3b8', fontSize: 11 }
 
 type Props = {
   items: AuditLog[]
+  /** Base dos "Tipos de ação" (padrão: items). Permite combinar com o filtro de responsável. */
+  itemsTipos?: AuditLog[]
+  /** Base do "Quem mais registra" (padrão: items). Permite combinar com o filtro de tipo. */
+  itemsResponsaveis?: AuditLog[]
   /** Total de registros (pode ser maior que os analisados). */
   total?: number
   isLoading?: boolean
@@ -158,10 +162,31 @@ function RoscaComLegenda({
   )
 }
 
-export function AuditAnalytics({ items, total, isLoading = false, onFilter, activeKeys = [], exportConfig, periodo, onPeriodoChange, primeiraData }: Props) {
+export function AuditAnalytics({ items, itemsTipos, itemsResponsaveis, total, isLoading = false, onFilter, activeKeys = [], exportConfig, periodo, onPeriodoChange, primeiraData }: Props) {
   const [ocultas, setOcultas] = useState<Set<string>>(new Set())
   // Arrastar no gráfico seleciona uma janela de dias; ao soltar, o período inteiro passa a ser essa janela.
   const [selecao, setSelecao] = useState<{ de: number; ate: number } | null>(null)
+  // Cada rosca conta a partir do filtro da OUTRA, para os dois se cruzarem sem sumir opções.
+  const rankings = useMemo(() => {
+    const porAcao = new Map<string, number>()
+    for (const item of itemsTipos ?? items) porAcao.set(item.acao, (porAcao.get(item.acao) ?? 0) + 1)
+    const porUsuario = new Map<string, { nome: string; chave: string; valor: number }>()
+    for (const item of itemsResponsaveis ?? items) {
+      const quem = item.usuario_nome || 'Sem responsável'
+      const chave = item.usuario_id || quem
+      const atual = porUsuario.get(chave)
+      if (atual) atual.valor += 1
+      else porUsuario.set(chave, { nome: quem, chave, valor: 1 })
+    }
+    return {
+      acoes: [...porAcao.entries()]
+        .map(([chave, valor]) => ({ nome: ACAO_LABELS[chave] ?? chave, chave, valor, cor: COR_ACAO[chave] ?? '#94a3b8' }))
+        .sort((a, b) => b.valor - a.valor),
+      usuarios: [...porUsuario.values()]
+        .map(u => ({ nome: u.nome, chave: u.chave, valor: u.valor, cor: '#8b5cf6' }))
+        .sort((a, b) => b.valor - a.valor),
+    }
+  }, [items, itemsTipos, itemsResponsaveis])
   const analise = useMemo(() => {
     // Eixo do tempo = período escolhido; em "Tudo", do primeiro registro até hoje.
     const paraData = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d) }
@@ -377,7 +402,7 @@ export function AuditAnalytics({ items, total, isLoading = false, onFilter, acti
 
       <Painel icon={<ListChecks className="h-3.5 w-3.5" />} titulo="Tipos de ação" subtitulo="clique para filtrar">
         <RoscaComLegenda
-          itens={analise.acoes.map(a => ({ id: a.chave, label: a.nome, value: a.valor, color: a.cor }))}
+          itens={rankings.acoes.map(a => ({ id: a.chave, label: a.nome, value: a.valor, color: a.cor }))}
           rotuloCentro="registros"
           onSelect={chave => onFilter?.({ kind: 'audit-action', value: chave, label: ACAO_LABELS[chave] ?? chave, color: COR_ACAO[chave] })}
         />
@@ -385,10 +410,10 @@ export function AuditAnalytics({ items, total, isLoading = false, onFilter, acti
 
       <Painel icon={<Users className="h-3.5 w-3.5" />} titulo="Quem mais registra" subtitulo="clique para filtrar">
         <RoscaComLegenda
-          itens={analise.usuarios.map(u => ({ id: u.chave, label: u.nome, value: u.valor }))}
+          itens={rankings.usuarios.map(u => ({ id: u.chave, label: u.nome, value: u.valor }))}
           rotuloCentro="registros"
           onSelect={chave => {
-            const u = analise.usuarios.find(x => x.chave === chave)
+            const u = rankings.usuarios.find(x => x.chave === chave)
             if (u) onFilter?.({ kind: 'audit-user', value: chave, label: `Responsavel: ${u.nome}`, color: '#8b5cf6' })
           }}
         />

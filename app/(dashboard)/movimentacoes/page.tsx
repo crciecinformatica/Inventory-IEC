@@ -126,15 +126,20 @@ export default function MovimentacoesPage() {
     refreshKey
   )
 
+  // "Quem mais registra" e "Tipos de ação" se combinam: o tipo filtra no cliente
+  // e, se houver responsável marcado, também precisa ser dele.
+  const temResponsavel = Boolean(usuarioId || usuarioLabel)
+  const doResponsavel = (item: AuditLog) =>
+    usuarioId
+      ? item.usuario_id === usuarioId
+      : (item.usuario_nome || 'Sem responsavel') === usuarioLabel
   const filteredOverviewData = activeOverviewFilter
-    ? overviewData.filter(activeOverviewFilter.predicate)
-    : null
-  const urlAuditUserOverviewData = !activeOverviewFilter && (usuarioId || usuarioLabel)
     ? overviewData.filter(item =>
-        usuarioId
-          ? item.usuario_id === usuarioId
-          : (item.usuario_nome || 'Sem responsavel') === usuarioLabel
+        activeOverviewFilter.predicate(item) && (!temResponsavel || doResponsavel(item))
       )
+    : null
+  const urlAuditUserOverviewData = temResponsavel
+    ? overviewData.filter(doResponsavel)
     : null
   const urlAuditUserFilter = usuarioLabel
     ? {
@@ -143,10 +148,11 @@ export default function MovimentacoesPage() {
         label: `Responsavel: ${usuarioLabel}`,
       }
     : null
-  const auditOverviewActiveFilters = activeOverviewFilter
-    ? [activeOverviewFilter.filter]
-    : urlAuditUserFilter
-      ? [urlAuditUserFilter]
+  const auditOverviewActiveFilters = activeOverviewFilter || urlAuditUserFilter
+    ? [
+        ...(activeOverviewFilter ? [activeOverviewFilter.filter] : []),
+        ...(urlAuditUserFilter ? [urlAuditUserFilter] : []),
+      ]
     : undefined
   const tableData = filteredOverviewData
     ? filteredOverviewData.slice((page - 1) * 20, page * 20)
@@ -169,6 +175,18 @@ export default function MovimentacoesPage() {
   }
   const tableTotal = filteredOverviewData?.length ?? total
   const tableTotalPages = filteredOverviewData ? Math.max(1, Math.ceil(filteredOverviewData.length / 20)) : totalPages
+
+  // "Edições de Fulano" vira "Criações de Fulano" quando um tipo de ação está marcado.
+  const tipoMarcado = activeOverviewFilter?.filter
+  const codigoTipo = tipoMarcado?.kind === 'audit-action'
+    ? tipoMarcado.value
+    : tipoMarcado?.kind === 'audit-action-label' || tipoMarcado?.kind.endsWith('-action-label')
+      ? Object.entries(ACAO_LABELS).find(([, l]) => l === tipoMarcado.value)?.[0]
+      : tipoMarcado?.kind === 'audit-edits' ? 'UPDATE' : undefined
+  const nomeTipo = codigoTipo ? ACAO_LABELS[codigoTipo] : undefined
+  const rotuloTipoDoResponsavel = nomeTipo
+    ? (nomeTipo.endsWith('ão') ? `${nomeTipo.slice(0, -2)}ões` : `${nomeTipo}s`)
+    : edicoes === '1' ? 'Edições' : 'Ações'
 
   function overviewFilterKey(filter: { kind: string; value?: string }) {
     return `${filter.kind}:${filter.value ?? ''}`
@@ -206,7 +224,6 @@ export default function MovimentacoesPage() {
   }
 
   function clearAuditUserFilter() {
-    setActiveOverviewFilter(null)
     setUsuarioId('')
     setUsuarioLabel('')
     setUsuario('')
@@ -217,22 +234,23 @@ export default function MovimentacoesPage() {
 
   function applyOverviewFilter(filter: OverviewFilter) {
     if (filter.kind === 'all') {
+      setActiveOverviewFilter(null)
       clearAuditUserFilter()
       notifyOverviewFilter([])
       return
     }
 
     const filterKey = overviewFilterKey(filter)
-    const selectedKey = activeOverviewFilter?.key ?? (urlAuditUserFilter ? overviewFilterKey(urlAuditUserFilter) : '')
+    const selectedKey = urlAuditUserFilter ? overviewFilterKey(urlAuditUserFilter) : ''
     if (filter.kind !== 'audit-user' && activeOverviewFilter?.key === filterKey) {
       setActiveOverviewFilter(null)
       setPage(1)
-      notifyOverviewFilter([])
+      notifyOverviewFilter(urlAuditUserFilter ? [urlAuditUserFilter] : [])
       return
     }
     if (filter.kind === 'audit-user' && filterKey === selectedKey) {
       clearAuditUserFilter()
-      notifyOverviewFilter([])
+      notifyOverviewFilter(activeOverviewFilter ? [activeOverviewFilter.filter] : [])
       return
     }
 
@@ -241,7 +259,6 @@ export default function MovimentacoesPage() {
       const nextUsuarioId = isUuid(value) ? value : ''
       const nextUsuario = nextUsuarioId ? '' : value
       const nextLabel = (filter.label ?? value).replace(/^Responsavel:\s*/i, '') || value || 'Sem responsavel'
-      setActiveOverviewFilter(null)
       setUsuarioId(nextUsuarioId)
       setUsuario(nextUsuario)
       setUsuarioLabel(nextLabel)
@@ -255,7 +272,10 @@ export default function MovimentacoesPage() {
         acao: '',
         edicoes: '1',
       })
-      notifyOverviewFilter([{ ...filter, label: `Responsavel: ${nextLabel}` }])
+      notifyOverviewFilter([
+        ...(activeOverviewFilter ? [activeOverviewFilter.filter] : []),
+        { ...filter, label: `Responsavel: ${nextLabel}` },
+      ])
       return
     }
 
@@ -307,18 +327,15 @@ export default function MovimentacoesPage() {
     if (!nextFilter) return
 
     setOverviewFilterLoading(true)
-    if (usuarioId || usuarioLabel || edicoes) {
-      setUsuarioId('')
-      setUsuarioLabel('')
-      setUsuario('')
-      setEdicoes('')
-      replaceAuditUrl({ usuario: '', usuarioId: '', usuarioLabel: '', edicoes: '' })
-    }
+    const responsavelAtivo = urlAuditUserFilter
     window.setTimeout(() => {
       setActiveOverviewFilter({ ...nextFilter, key: filterKey, filter })
       setPage(1)
       setOverviewFilterLoading(false)
-      notifyOverviewFilter([{ ...filter, label: nextFilter.label }])
+      notifyOverviewFilter([
+        { ...filter, label: nextFilter.label },
+        ...(responsavelAtivo ? [responsavelAtivo] : []),
+      ])
     }, 120)
   }
 
@@ -469,8 +486,7 @@ export default function MovimentacoesPage() {
           className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300"
           title={usuarioId || usuarioLabel}
         >
-          {edicoes === '1' ? 'Edições de ' : 'Ações de '}
-          {usuarioLabel || 'usuário selecionado'}
+          {`${rotuloTipoDoResponsavel} de ${usuarioLabel || 'usuário selecionado'}`}
         </button>
       )}
     </>
@@ -490,6 +506,8 @@ export default function MovimentacoesPage() {
           onPeriodoChange={p => { setPeriodo(p); setPage(1) }}
           primeiraData={primeiraData}
           items={overviewPanelData}
+          itemsTipos={urlAuditUserOverviewData ?? overviewData}
+          itemsResponsaveis={activeOverviewFilter ? overviewData.filter(activeOverviewFilter.predicate) : overviewData}
           total={overviewPanelTotal}
           isLoading={overviewLoading}
           onFilter={applyOverviewFilter}

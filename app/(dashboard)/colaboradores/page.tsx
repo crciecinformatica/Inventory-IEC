@@ -271,6 +271,7 @@ export default function ColaboradoresPage() {
         />
       </div>
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={(value) => {
           setSetorIdFiltro(value)
@@ -279,6 +280,7 @@ export default function ColaboradoresPage() {
         placeholder="Filtrar por setor..."
       />
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={(value) => {
           setLocalidadeIdFiltro(value)

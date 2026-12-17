@@ -366,6 +366,7 @@ export default function MaquinasPage() {
 
       {/* Setor */}
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={(value) => {
           setSetorIdFiltro(value)
@@ -375,6 +376,7 @@ export default function MaquinasPage() {
       />
 
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={(value) => {
           setLocalidadeIdFiltro(value)

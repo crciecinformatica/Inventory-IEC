@@ -556,6 +556,7 @@ export default function AparelhosPage() {
 
       {/* Setor */}
       <SetorSelect
+        multiple
         value={setorIdFiltro}
         onChange={(id) => {
           setSetorIdFiltro(id);
@@ -567,6 +568,7 @@ export default function AparelhosPage() {
 
       {/* Localidade */}
       <LocalidadeSelect
+        multiple
         value={localidadeIdFiltro}
         onChange={(id) => {
           setLocalidadeIdFiltro(id);
