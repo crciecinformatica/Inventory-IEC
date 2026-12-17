@@ -132,7 +132,7 @@ export function ForumFolderSelect({
               >
                 <FolderOpen className="h-3 w-3 shrink-0" />
                 <span className="truncate">{pasta.caminho || pasta.nome}</span>
-                <button type="button" onClick={() => removePasta(pasta.id)} className="ml-0.5 transition hover:text-red-300">
+                <button aria-label="Remover pasta" type="button" onClick={() => removePasta(pasta.id)} className="ml-0.5 transition hover:text-red-300">
                   <X className="h-3 w-3" />
                 </button>
               </span>

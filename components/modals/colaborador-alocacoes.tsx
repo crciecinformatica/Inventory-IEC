@@ -289,7 +289,7 @@ function SummaryPreview({
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [anchorRef])
+  }, [anchorRef, ref])
 
   return createPortal(
     <div

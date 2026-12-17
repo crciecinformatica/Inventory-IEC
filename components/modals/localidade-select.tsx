@@ -181,7 +181,7 @@ export function LocalidadeSelect({
               {selectedNome}
             </span>
             {!disabled && (
-              <button
+              <button aria-label="Limpar seleção"
                 type="button"
                 onClick={(event) => { event.stopPropagation(); onChange(null, null) }}
                 className="shrink-0 text-slate-400 transition hover:text-slate-600"

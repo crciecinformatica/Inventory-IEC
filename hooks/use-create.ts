@@ -25,7 +25,11 @@ export function useCreate(entity: string, onSuccess?: () => void) {
   const confirmSolicitacao = useSolicitacaoInventarioConfirm()
   const perfil = useSolicitacaoInventarioPerfil()
 
-  async function create(data: Record<string, any>) {
+  /**
+   * `alocacaoInicial`: colaborador escolhido no formulário de criação. Admin cria e aloca na hora (o modal chama a API de
+   * alocação); para quem pede, vai dentro do mesmo pedido e é aplicado quando o pedido é aprovado.
+   */
+  async function criar(data: Record<string, any>, alocacaoInicial?: { colaborador_id: string; whatsapp?: boolean } | null) {
     setSaving(true)
     try {
       if (perfil === 'viewer' && REQUESTABLE_ENTITIES.has(entity)) {
@@ -38,7 +42,9 @@ export function useCreate(entity: string, onSuccess?: () => void) {
           body: JSON.stringify(withPedidoMaloteContext({
             tipo_recurso: entity,
             acao: entity.startsWith('alocacoes_') ? 'ALLOCATE' : 'CREATE',
-            dados_propostos: data,
+            dados_propostos: alocacaoInicial?.colaborador_id
+              ? { ...data, alocar_colaborador_id: alocacaoInicial.colaborador_id, ...(alocacaoInicial.whatsapp !== undefined ? { alocar_whatsapp: alocacaoInicial.whatsapp } : {}) }
+              : data,
             comentario: solicitacao.comentario,
           })),
         })
@@ -73,5 +79,10 @@ export function useCreate(entity: string, onSuccess?: () => void) {
     }
   }
 
-  return { create, saving }
+  // `create` fica com um único parâmetro: formulários passam direto ao handleSubmit (que manda o evento como 2º argumento).
+  async function create(data: Record<string, any>) {
+    return criar(data, null)
+  }
+
+  return { create, createComAlocacao: criar, saving }
 }

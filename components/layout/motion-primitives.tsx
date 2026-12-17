@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef } from 'react'
+import { forwardRef, useEffect, useRef } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -38,6 +38,31 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
   )
 }
 
+// Esc fecha só a janela do topo (janelas empilhadas não fecham todas de uma vez).
+const pilhaEsc: Array<{ current: () => void }> = []
+function useFecharComEsc(onClose: () => void) {
+  const ref = useRef(onClose)
+  useEffect(() => { ref.current = onClose })
+  useEffect(() => {
+    const item = ref
+    pilhaEsc.push(item)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (pilhaEsc[pilhaEsc.length - 1] !== item) return
+      // Campo com lista aberta (combobox) cuida do próprio Esc.
+      const alvo = event.target as HTMLElement | null
+      if (alvo?.getAttribute?.('aria-expanded') === 'true') return
+      item.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      const i = pilhaEsc.indexOf(item)
+      if (i >= 0) pilhaEsc.splice(i, 1)
+    }
+  }, [])
+}
+
 export function AnimatedSheetFrame({
   children,
   className,
@@ -45,6 +70,7 @@ export function AnimatedSheetFrame({
   zClassName = 'z-50',
 }: CloseableMotionShellProps) {
   const reduceMotion = useReducedMotion()
+  useFecharComEsc(onClose)
   const disableMotion = reduceMotion || process.env.NODE_ENV === 'test'
   const sheetInitial = disableMotion ? false : { x: 'calc(100% + 32px)', opacity: 0.96 }
   const sheetExit = disableMotion ? { opacity: 0 } : { x: 'calc(100% + 32px)', opacity: 0.92 }
@@ -88,6 +114,7 @@ export function AnimatedDialogFrame({
   zClassName = 'z-50',
 }: CloseableMotionShellProps) {
   const reduceMotion = useReducedMotion()
+  useFecharComEsc(onClose)
   const disableMotion = reduceMotion || process.env.NODE_ENV === 'test'
   const dialogInitial = disableMotion ? false : { y: 10, scale: 0.9, opacity: 0 }
   const dialogExit = disableMotion ? { opacity: 0 } : { y: 8, scale: 0.92, opacity: 0 }

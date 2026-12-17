@@ -24,7 +24,7 @@ type FormData = z.infer<typeof schema>
 interface Props { onClose: () => void; onRefresh: () => void }
 
 export function CriarAparelhoModal({ onClose, onRefresh }: Props) {
-  const { create, saving } = useCreate('aparelhos')
+  const { createComAlocacao, saving } = useCreate('aparelhos')
   const [colabId, setColabId] = useState('')
   const [colabNome, setColabNome] = useState('')
   const [savingAlocacao, setSavingAlocacao] = useState(false)
@@ -37,7 +37,7 @@ export function CriarAparelhoModal({ onClose, onRefresh }: Props) {
   })
 
   async function onSubmit(data: FormData) {
-    const aparelho = await create({ ...data, setor_id: setorId, localidade_id: localidadeId })
+    const aparelho = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabId ? { colaborador_id: colabId } : null)
     if (!aparelho) return
     if ((aparelho as any).__solicitacaoInventario) {
       onRefresh()
@@ -73,7 +73,7 @@ export function CriarAparelhoModal({ onClose, onRefresh }: Props) {
     <AnimatedSheetFrame onClose={onClose}>
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Novo Aparelho</h2>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
+          <button aria-label="Fechar" type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">

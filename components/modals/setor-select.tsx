@@ -2,8 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, X, Loader2, MapPin, Plus } from 'lucide-react'
-import { toast } from 'sonner'
+import { Search, X, Loader2, MapPin } from 'lucide-react'
 
 interface SetorOption {
   id: string
@@ -16,7 +15,6 @@ interface Props {
   onChange: (id: string | null, nome: string | null) => void
   placeholder?: string
   disabled?: boolean
-  allowCreate?: boolean
   className?: string
 }
 
@@ -31,23 +29,38 @@ export function SetorSelect({
   onChange,
   placeholder = 'Selecionar setor...',
   disabled = false,
-  allowCreate = true,
   className = '',
 }: Props) {
   const [setores, setSetores] = useState<SetorOption[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const [novoNome, setNovoNome] = useState('')
   const [pos, setPos] = useState<DropdownPos | null>(null)
 
   const triggerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const [nomeResolvido, setNomeResolvido] = useState<{ id: string; nome: string } | null>(null)
+
+  // Valor vindo de fora (ex.: ?setor_id= na URL) antes da lista ser carregada:
+  // busca o nome uma vez para o campo não mostrar só o placeholder.
+  useEffect(() => {
+    if (!value || setores.some(s => s.id === value) || nomeResolvido?.id === value) return
+    let cancelado = false
+    fetch('/api/setores?all=true')
+      .then(res => (res.ok ? res.json() : []))
+      .then((lista: SetorOption[]) => {
+        const achado = Array.isArray(lista) ? lista.find(s => s.id === value) : undefined
+        if (!cancelado && achado) setNomeResolvido({ id: achado.id, nome: achado.nome })
+      })
+      .catch(() => {})
+    return () => { cancelado = true }
+  }, [value, setores, nomeResolvido])
+
   const selectedNome = value
-    ? setores.find(s => s.id === value)?.nome ?? null
+    ? setores.find(s => s.id === value)?.nome
+      ?? (nomeResolvido?.id === value ? nomeResolvido.nome : null)
     : null
 
   function calcPos() {
@@ -99,31 +112,6 @@ export function SetorSelect({
     }, 250)
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
   }, [search, open])
-
-  async function handleCreate() {
-    if (!novoNome.trim()) return
-    setCreating(true)
-    try {
-      const res = await fetch('/api/setores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome: novoNome.trim() }),
-      })
-      if (res.status === 409) { toast.error('Setor já cadastrado.'); return }
-      if (!res.ok) throw new Error()
-      const novo = await res.json()
-      setSetores(prev => [...prev, novo].sort((a, b) => a.nome.localeCompare(b.nome)))
-      onChange(novo.id, novo.nome)
-      setOpen(false)
-      setSearch('')
-      setNovoNome('')
-      toast.success(`Setor "${novo.nome}" criado!`)
-    } catch {
-      toast.error('Erro ao criar setor.')
-    } finally {
-      setCreating(false)
-    }
-  }
 
   function handleClose() {
     setOpen(false)
@@ -193,30 +181,6 @@ export function SetorSelect({
             ))
           )}
         </div>
-
-        {/* Criar novo */}
-        {allowCreate && (
-          <div className="border-t border-slate-100 dark:border-slate-700 p-2">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={novoNome}
-                onChange={e => setNovoNome(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleCreate() } }}
-                placeholder="Criar novo setor..."
-                className="flex-1 px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 min-w-0"
-              />
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={!novoNome.trim() || creating}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50 transition shrink-0"
-              >
-                {creating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </>,
     document.body
@@ -244,7 +208,7 @@ export function SetorSelect({
               {selectedNome}
             </span>
             {!disabled && (
-              <button
+              <button aria-label="Limpar seleção"
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onChange(null, null) }}
                 className="text-slate-400 hover:text-slate-600 transition shrink-0"

@@ -19,6 +19,7 @@ const ROTULO: Record<TabelaComExclusao, (r: Linha) => string> = {
   ramais: r => String(r.numero_ramal ?? r.id),
   impressoras: r => String(r.nome_host ?? r.ip ?? r.id),
   racks: r => String(r.nome_switch ?? r.id),
+  setores: r => String((r.excluido_snapshot as { nome_original?: string } | null)?.nome_original ?? r.nome ?? r.id),
   monitores: r => {
     // Os códigos do monitor são liberados na exclusão e ficam no snapshot.
     const codigos = (r.excluido_snapshot as { codigos?: { codigo_interno?: string | null; patrimonio?: string | null } } | null)?.codigos
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
 
   const refeito = [
     resultado.alocacoesRestauradas > 0 && `${resultado.alocacoesRestauradas} alocação(ões) reativada(s)`,
+    resultado.itensReligados !== undefined && `${resultado.itensReligados} item(ns) religado(s) ao setor`,
     resultado.emprestimosRestaurados > 0 && `${resultado.emprestimosRestaurados} empréstimo(s) refeito(s)`,
   ].filter(Boolean).join(', ')
   const naoRefeito = resultado.ignorados.length > 0 ? `; não refeito: ${resultado.ignorados.join('; ')}` : ''

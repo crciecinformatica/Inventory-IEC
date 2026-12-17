@@ -25,6 +25,7 @@ import type { OverviewExportConfig } from '@/components/tables/overview-export-m
 import { PageHeader } from '@/components/layout/page-header'
 import { INVENTORY_MOBILE_VIEWS, MobileSectionNav, type InventoryMobileView } from '@/components/layout/mobile-section-nav'
 import { SetorSelect } from '@/components/modals/setor-select'
+import { useFiltrosNaUrl } from '@/hooks/use-filtros-na-url'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { useInspectNavigation } from '@/hooks/use-inspect-navigation'
 import { usePermission } from '@/hooks/use-permission'
@@ -497,8 +498,8 @@ export default function MonitoresPage() {
   const [searchInput, setSearch] = useState('')
   // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
   const search = useDebounce(searchInput, 300)
-  const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(null)
-  const [localidadeIdFiltro, setLocalidadeIdFiltro] = useState<string | null>(null)
+  const [setorIdFiltro, setSetorIdFiltro] = useState<string | null>(searchParams.get('setor_id'))
+  const [localidadeIdFiltro, setLocalidadeIdFiltro] = useState<string | null>(searchParams.get('localidade_id'))
   const [status, setStatus] = useState('')
   const [origem, setOrigem] = useState('')
   const [alocacao, setAlocacao] = useState('')
@@ -507,6 +508,9 @@ export default function MonitoresPage() {
 
   // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
   // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  // O link acompanha o filtro de setor/localidade.
+  useFiltrosNaUrl({ setor_id: setorIdFiltro, localidade_id: localidadeIdFiltro })
+
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
@@ -737,7 +741,6 @@ export default function MonitoresPage() {
         value={setorIdFiltro}
         onChange={id => { setSetorIdFiltro(id); setPage(1) }}
         placeholder="Filtrar por setor..."
-        allowCreate={false}
         className="min-w-[210px]"
       />
       <LocalidadeSelect

@@ -173,7 +173,7 @@ export function ItemVincularSelect({ vinculos, onChange }: Props) {
                 >
                   <Icon className="w-3 h-3 shrink-0" />
                   <span className="max-w-[180px] truncate">{v.item_label}</span>
-                  <button type="button" onClick={() => removeVinculo(v.tipo_item, v.item_id)} className="ml-0.5 hover:text-red-500 transition">
+                  <button aria-label="Remover vínculo" type="button" onClick={() => removeVinculo(v.tipo_item, v.item_id)} className="ml-0.5 hover:text-red-500 transition">
                     <X className="w-3 h-3" />
                   </button>
                 </span>
@@ -234,7 +234,7 @@ export function ItemVincularSelect({ vinculos, onChange }: Props) {
               </div>
               {escopo === 'setor' && (
                 <div className="mt-3 max-w-sm">
-                  <SetorSelect value={setorId} onChange={(id) => setSetorId(id)} placeholder="Selecionar setor..." allowCreate={false} />
+                  <SetorSelect value={setorId} onChange={(id) => setSetorId(id)} placeholder="Selecionar setor..." />
                 </div>
               )}
               {escopo === 'localidade' && (

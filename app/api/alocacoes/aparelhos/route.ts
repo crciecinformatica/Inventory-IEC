@@ -9,6 +9,8 @@ export const runtime = 'nodejs'
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  const denied = await requireAdmin()
+  if (denied) return denied
 
   const { aparelho_id, colaborador_id, descricao_alocacao, motivo_alocacao } = await request.json()
   if (!aparelho_id || !colaborador_id) {

@@ -23,6 +23,7 @@ export const TABELAS_COM_EXCLUSAO_LOGICA = [
   'impressoras',
   'racks',
   'monitores',
+  'setores',
 ] as const
 
 const TABELAS = new Set<string>(TABELAS_COM_EXCLUSAO_LOGICA)

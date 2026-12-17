@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import type { ElementType } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useParams, useRouter } from 'next/navigation'
@@ -81,19 +81,19 @@ export default function TopicoPage() {
       const res = await fetch(`/api/forum/arquivos/${fileId}`, { method: 'DELETE' })
       if (!res.ok) throw new Error()
       setEditComentarioArquivos(prev => prev.filter(f => f.id !== fileId))
-    } catch (error) {
+    } catch {
       toast.error('Erro ao deletar arquivo.')
     }
   }
 
-  function load() {
+  const load = useCallback(() => {
     setLoading(true)
     fetch(`/api/forum/${id}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) setTopico(data) })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }
+  }, [id])
 
   const viewRegistered = useRef(false)
   useEffect(() => {
@@ -102,7 +102,7 @@ export default function TopicoPage() {
     fetch(`/api/forum/${id}/view`, { method: 'POST' }).catch(() => {})
   }, [id])
 
-  useEffect(() => { load() }, [id])
+  useEffect(() => { load() }, [load])
 
   useEffect(() => {
     if (!topico?.id) return

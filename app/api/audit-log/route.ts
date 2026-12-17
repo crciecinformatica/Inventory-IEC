@@ -19,6 +19,8 @@ export async function GET(request: Request) {
   const usuario_id = searchParams.get('usuario_id') || ''
   const edicoes = searchParams.get('edicoes') === '1'
   const registro_id = searchParams.get('registro_id') || ''
+  const from = searchParams.get('from') || ''
+  const to = searchParams.get('to') || ''
   const sortBy  = searchParams.get('sort') || 'created_at'
   const sortDir = searchParams.get('dir') === 'asc' ? 'asc' : 'desc'
 
@@ -46,6 +48,14 @@ export async function GET(request: Request) {
     ]
   }
   if (registro_id) where.registro_id = registro_id
+  // Período (YYYY-MM-DD, inclusive nas duas pontas).
+  const dataValida = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
+  if (dataValida(from) || dataValida(to)) {
+    where.created_at = {
+      ...(dataValida(from) ? { gte: new Date(`${from}T00:00:00`) } : {}),
+      ...(dataValida(to) ? { lte: new Date(`${to}T23:59:59.999`) } : {}),
+    }
+  }
 
   const [data, total] = await Promise.all([
     prisma.audit_log.findMany({

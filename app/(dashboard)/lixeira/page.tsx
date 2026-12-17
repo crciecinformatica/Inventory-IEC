@@ -4,9 +4,10 @@ import { useMemo, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { useSession } from 'next-auth/react'
 import { type ColumnDef } from '@tanstack/react-table'
-import { RotateCcw, Loader2, Trash2, Users, Monitor, MonitorCheck, Laptop, Smartphone, Phone, Printer, Server, type LucideIcon } from 'lucide-react'
+import { RotateCcw, Loader2, Users, Monitor, MonitorCheck, Laptop, Smartphone, Phone, Printer, Server, Building2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { DataTable } from '@/components/tables/data-table'
+import { AcessoRestrito } from '@/components/layout/acesso-restrito'
 import { PageHeader } from '@/components/layout/page-header'
 import { usePermission } from '@/hooks/use-permission'
 import { TABELAS_OPCOES } from '@/lib/audit-constants'
@@ -31,9 +32,10 @@ const TIPO_VISUAL: Record<string, { icon: LucideIcon; className: string }> = {
   ramais: { icon: Phone, className: 'text-emerald-600 dark:text-emerald-400' },
   impressoras: { icon: Printer, className: 'text-amber-600 dark:text-amber-300' },
   racks: { icon: Server, className: 'text-slate-600 dark:text-slate-300' },
+  setores: { icon: Building2, className: 'text-blue-600 dark:text-blue-300' },
 }
 
-const TABELAS_LIXEIRA = ['colaboradores', 'maquinas', 'notebooks', 'aparelhos', 'ramais', 'impressoras', 'racks', 'monitores']
+const TABELAS_LIXEIRA = ['colaboradores', 'maquinas', 'notebooks', 'aparelhos', 'ramais', 'impressoras', 'racks', 'monitores', 'setores']
 
 function formatDateTime(value: string | null) {
   if (!value) return '—'
@@ -66,10 +68,11 @@ export default function LixeiraPage() {
         const err = await res.json().catch(() => ({}))
         throw new Error(err.error || 'Erro ao restaurar.')
       }
-      const resultado = await res.json() as { alocacoesRestauradas: number; emprestimosRestaurados: number; ignorados: string[] }
+      const resultado = await res.json() as { alocacoesRestauradas: number; emprestimosRestaurados: number; itensReligados?: number; ignorados: string[] }
       const refeito = resultado.alocacoesRestauradas + resultado.emprestimosRestaurados
       toast.success(`"${item.rotulo}" restaurado.`, {
         description: [
+          resultado.itensReligados !== undefined ? `${resultado.itensReligados} item(ns) voltaram para o setor.` : '',
           refeito > 0 ? `${refeito} alocação(ões)/empréstimo(s) refeito(s).` : '',
           resultado.ignorados.length > 0 ? `Não refeito: ${resultado.ignorados.join('; ')}.` : '',
         ].filter(Boolean).join(' ') || undefined,
@@ -134,12 +137,7 @@ export default function LixeiraPage() {
   ], [restoring])
 
   if (!isAdmin && status !== 'loading') {
-    return (
-      <div className="mx-auto flex max-w-screen-2xl flex-col items-center justify-center gap-2 p-4 py-24 text-center md:p-6 text-sm text-slate-500 dark:text-slate-400">
-        <Trash2 className="h-6 w-6" />
-        Apenas administradores e desenvolvimento podem ver a lixeira.
-      </div>
-    )
+    return <AcessoRestrito recurso="a lixeira" />
   }
 
   return (

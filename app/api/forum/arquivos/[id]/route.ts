@@ -37,6 +37,7 @@ export async function DELETE(_: Request, { params }: Props) {
     })
     return NextResponse.json({ ok: true })
   } catch (err) {
+    console.error('[DELETE /api/forum/arquivos/[id]]', err)
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
 }

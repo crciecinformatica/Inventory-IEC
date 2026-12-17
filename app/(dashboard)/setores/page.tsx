@@ -1,17 +1,24 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { AnimatePresence } from 'motion/react'
-import { type ColumnDef } from '@tanstack/react-table'
-import { DataTable } from '@/components/tables/data-table'
+import { AcessoRestrito } from '@/components/layout/acesso-restrito'
 import { PageHeader } from '@/components/layout/page-header'
-import { ConfirmDialog } from '@/components/modals/confirm-dialog'
-import { Search, Plus, Pencil, Trash2, Loader2, MapPin } from 'lucide-react'
+import {
+  Search, Plus, Pencil, Trash2, Loader2, MapPin, History, ChevronLeft, ChevronRight,
+  Users, Monitor, Laptop, Smartphone, Printer, Phone, Server,
+} from 'lucide-react'
+import { SetorAuditoria } from '@/components/setores/setor-auditoria'
+import { SetorAcaoDialog, type VinculosSetor } from '@/components/setores/setor-acao-dialog'
 import { toast } from 'sonner'
-import { BoolBadge } from '@/components/dashboard/status-badge'
+import { cn } from '@/lib/utils'
 import { AnimatedSheetFrame } from '@/components/layout/motion-primitives'
 import { useDebounce } from '@/hooks/use-debounce'
 import { useApiList } from '@/hooks/use-api-list'
+import { usePermission } from '@/hooks/use-permission'
+import { useFiltrosNaUrl } from '@/hooks/use-filtros-na-url'
 
 interface Setor {
   id: string
@@ -30,138 +37,204 @@ interface Setor {
   }
 }
 
+const CONTAGENS = [
+  { chave: 'colaboradores', label: 'Colaboradores', um: 'colaborador', curto: 'Colab.', cor: 'bg-blue-500/10 text-blue-600 dark:text-blue-300 ring-blue-500/20', icon: Users },
+  { chave: 'maquinas', label: 'Máquinas', um: 'máquina', curto: 'Máq.', cor: 'bg-violet-500/10 text-violet-600 dark:text-violet-300 ring-violet-500/20', icon: Monitor },
+  { chave: 'notebooks', label: 'Notebooks', um: 'notebook', curto: 'Note.', cor: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 ring-indigo-500/20', icon: Laptop },
+  { chave: 'aparelhos', label: 'Aparelhos', um: 'aparelho', curto: 'Apar.', cor: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-300 ring-cyan-500/20', icon: Smartphone },
+  { chave: 'impressoras', label: 'Impressoras', um: 'impressora', curto: 'Impr.', cor: 'bg-amber-500/10 text-amber-600 dark:text-amber-300 ring-amber-500/20', icon: Printer },
+  { chave: 'ramais', label: 'Ramais', um: 'ramal', curto: 'Ramais', cor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 ring-emerald-500/20', icon: Phone },
+  { chave: 'racks', label: 'Racks', um: 'rack', curto: 'Racks', cor: 'bg-rose-500/10 text-rose-600 dark:text-rose-300 ring-rose-500/20', icon: Server },
+] as const
+
+function SetorCard({ setor, onEditar, onAuditoria, onExcluir }: {
+  setor: Setor
+  onEditar: () => void
+  onAuditoria: () => void
+  onExcluir: () => void
+}) {
+  const c = setor._count
+  const total = c ? CONTAGENS.reduce((soma, item) => soma + c[item.chave], 0) : 0
+  return (
+    <article className={cn(
+      'relative flex min-w-0 flex-col rounded-xl border bg-white p-4 transition hover:border-blue-300 dark:bg-slate-900 dark:hover:border-blue-500/60',
+      setor.ativo ? 'border-slate-200 dark:border-slate-800' : 'border-dashed border-slate-300 opacity-80 dark:border-slate-700',
+    )}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-300">
+          <MapPin className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="line-clamp-2 break-words text-xl font-bold leading-tight text-slate-900 dark:text-white" title={setor.nome}>
+            <Link
+              href={`/dashboard?setor_id=${setor.id}`}
+              title={`Abrir o dashboard filtrado por ${setor.nome}`}
+              className="rounded transition after:absolute after:inset-0 after:content-[''] hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-blue-300"
+            >
+              {setor.nome}
+            </Link>
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{total}</span> {total === 1 ? 'item vinculado' : 'itens vinculados'}
+          </p>
+        </div>
+      </div>
+
+      <p className={cn('mt-3 line-clamp-2 min-h-[2.5rem] text-sm', setor.descricao ? 'text-slate-600 dark:text-slate-300' : 'italic text-slate-400')}>
+        {setor.descricao || 'Sem descrição'}
+      </p>
+
+      <div className="relative z-10 mt-3 grid grid-cols-4 gap-1.5">
+        {CONTAGENS.map(item => {
+          const Icon = item.icon
+          const valor = c?.[item.chave] ?? 0
+            const conteudo = (
+              <>
+                <Icon className="h-4 w-4" aria-hidden />
+                <span className="mt-0.5 text-base font-bold leading-tight tabular-nums">{valor}</span>
+                <span className="text-[10px] font-medium leading-tight opacity-80" aria-hidden>{item.curto}</span>
+              </>
+            )
+            const base = 'flex min-h-[3.75rem] flex-col items-center justify-center rounded-lg px-1 py-1.5 ring-1 ring-inset'
+            // Com itens: leva direto à lista já filtrada por este setor.
+            return valor ? (
+              <Link
+                key={item.chave}
+                href={`/${item.chave}?setor_id=${setor.id}`}
+                title={`Ver ${valor} ${valor === 1 ? item.um : item.label.toLowerCase()} de ${setor.nome}`}
+                aria-label={`${valor} ${valor === 1 ? item.um : item.label.toLowerCase()}: abrir lista filtrada por ${setor.nome}`}
+                className={cn(base, item.cor, 'transition hover:brightness-110 hover:ring-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:scale-95')}
+              >
+                {conteudo}
+              </Link>
+            ) : (
+              <div
+                key={item.chave}
+                title={`Nenhum(a) ${item.label.toLowerCase()}`}
+                aria-label={`0 ${item.label.toLowerCase()}`}
+                className={cn(base, 'bg-slate-50 text-slate-400 opacity-60 ring-slate-200/60 dark:bg-slate-800/40 dark:ring-slate-700/40')}
+              >
+                {conteudo}
+              </div>
+            )
+        })}
+      </div>
+
+      <div className="relative z-10 mt-4 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <button type="button" onClick={onEditar}
+          className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-[11px] font-semibold transition border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+          <Pencil className="h-3.5 w-3.5" aria-hidden /> Editar
+        </button>
+        <button type="button" onClick={onAuditoria}
+          className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-[11px] font-semibold transition border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+          <History className="h-3.5 w-3.5" aria-hidden /> Auditoria
+        </button>
+        <button type="button" onClick={onExcluir}
+          className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-[11px] font-semibold transition border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
+          <Trash2 className="h-3.5 w-3.5" aria-hidden /> Excluir
+        </button>
+      </div>
+    </article>
+  )
+}
+
 export default function SetoresPage() {
-  const [page, setPage]       = useState(1)
-  const [searchInput, setSearch]   = useState('')
+  const searchParams = useSearchParams()
+  const [page, setPage]       = useState(() => Math.max(1, Number(searchParams.get('pagina')) || 1))
+  const [searchInput, setSearch]   = useState(searchParams.get('busca') ?? '')
   // A API só é chamada quando a pessoa para de digitar (antes: uma requisição por tecla).
   const search = useDebounce(searchInput, 300)
-  const [ativo, setAtivo]     = useState('')
 
   // Modal de criação/edição
   const [showForm, setShowForm]   = useState(false)
   const [editing, setEditing]     = useState<Setor | null>(null)
   const [formNome, setFormNome]   = useState('')
   const [formDesc, setFormDesc]   = useState('')
-  const [formAtivo, setFormAtivo] = useState(true)
   const [saving, setSaving]       = useState(false)
 
-  // Confirm delete
-  const [confirmDelete, setConfirmDelete] = useState<Setor | null>(null)
-  const [deleting, setDeleting]           = useState(false)
+  // Desativar / excluir: confirmação mostra o que será desvinculado
+  const [confirmacao, setConfirmacao] = useState<{ setor: Setor; vinculos: VinculosSetor | null } | null>(null)
+  const [processando, setProcessando] = useState(false)
+  const [auditoria, setAuditoria]         = useState<Setor | null>(null)
 
   // Listagem via SWR (hooks/use-api-list): revisitar a tela mostra o cache na hora.
+  // O link acompanha busca, status e página (copiar, recarregar e voltar mantêm o filtro).
+  useFiltrosNaUrl({ busca: searchInput.trim() || null, pagina: page > 1 ? String(page) : null })
+  const { isAdmin, isLoading: carregandoPerfil } = usePermission()
   const listUrl = useMemo(() => {
+    if (!isAdmin) return null
     const params = new URLSearchParams({ page: String(page), limit: '30' })
     if (search) params.set('search', search)
-    if (ativo)  params.set('ativo', ativo)
     return `/api/setores?${params}`
-  }, [page, search, ativo])
+  }, [page, search, isAdmin])
   const { data, total, totalPages, loading, mutate } = useApiList<Setor>(listUrl)
   function refresh() { void mutate() }
 
   function openCreate() {
-    setEditing(null); setFormNome(''); setFormDesc(''); setFormAtivo(true); setShowForm(true)
+    setEditing(null); setFormNome(''); setFormDesc(''); setShowForm(true)
   }
 
   function openEdit(s: Setor) {
-    setEditing(s); setFormNome(s.nome); setFormDesc(s.descricao || ''); setFormAtivo(s.ativo); setShowForm(true)
+    setEditing(s); setFormNome(s.nome); setFormDesc(s.descricao || ''); setShowForm(true)
+  }
+
+  async function abrirConfirmacao(setor: Setor) {
+    setConfirmacao({ setor, vinculos: null })
+    try {
+      const res = await fetch(`/api/setores/${setor.id}`)
+      if (!res.ok) throw new Error()
+      const vinculos = (await res.json()) as VinculosSetor
+      setConfirmacao(atual => (atual && atual.setor.id === setor.id ? { ...atual, vinculos } : atual))
+    } catch {
+      toast.error('Não foi possível contar os itens do setor.')
+    }
+  }
+
+  async function salvar(setor: Setor | null, corpo: { nome: string; descricao: string | null }) {
+    const res = await fetch(setor ? `/api/setores/${setor.id}` : '/api/setores', {
+      method: setor ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+    })
+    if (res.status === 409) throw new Error('Setor já cadastrado.')
+    if (!res.ok) throw new Error('Erro ao salvar.')
+    return res.json() as Promise<{ desvinculados?: number }>
   }
 
   async function handleSave() {
     if (!formNome.trim()) { toast.error('Nome é obrigatório'); return }
     setSaving(true)
     try {
-      const url    = editing ? `/api/setores/${editing.id}` : '/api/setores'
-      const method = editing ? 'PUT' : 'POST'
-      const res    = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome: formNome.trim(), descricao: formDesc || null, ativo: formAtivo }),
-      })
-      if (res.status === 409) { toast.error('Setor já cadastrado.'); return }
-      if (!res.ok) throw new Error()
+      await salvar(editing, { nome: formNome.trim(), descricao: formDesc || null })
       toast.success(editing ? 'Setor atualizado!' : 'Setor criado!')
       setShowForm(false)
       refresh()
-    } catch {
-      toast.error('Erro ao salvar.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao salvar.')
     } finally {
       setSaving(false)
     }
   }
 
-  async function handleDelete(s: Setor) {
-    setDeleting(true)
+  async function confirmar() {
+    if (!confirmacao) return
+    const { setor } = confirmacao
+    setProcessando(true)
     try {
-      const res = await fetch(`/api/setores/${s.id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error()
-      toast.success(`Setor "${s.nome}" desativado.`)
-      setConfirmDelete(null)
+      const res = await fetch(`/api/setores/${setor.id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error('Erro ao excluir.')
+      const desvinculados: number = (await res.json()).desvinculados ?? 0
+      toast.success(desvinculados
+        ? `Setor "${setor.nome}" excluído. ${desvinculados} ${desvinculados === 1 ? 'item desvinculado' : 'itens desvinculados'}.`
+        : `Setor "${setor.nome}" excluído.`)
+      setConfirmacao(null)
       refresh()
-    } catch {
-      toast.error('Erro ao desativar.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao processar.')
     } finally {
-      setDeleting(false)
+      setProcessando(false)
     }
   }
-
-  const columns = useMemo<ColumnDef<Setor, unknown>[]>(() => [
-    {
-      accessorKey: 'nome',
-      header: 'Nome',
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="font-medium text-slate-800 dark:text-slate-200">{row.original.nome}</span>
-        </div>
-      ),
-    },
-    {
-      accessorKey: 'descricao',
-      header: 'Descrição',
-      cell: ({ row }) => row.original.descricao || <span className="text-slate-400 text-xs">—</span>,
-    },
-    {
-      id: 'uso',
-      header: 'Itens vinculados',
-      cell: ({ row }) => {
-        const c = row.original._count
-        if (!c) return '—'
-        const total = c.colaboradores + c.maquinas + c.notebooks + c.aparelhos + c.impressoras + c.ramais + c.racks
-        return (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{total} itens</span>
-            {c.colaboradores > 0 && <span className="text-[10px] bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded-full">{c.colaboradores} colab.</span>}
-            {c.maquinas > 0 && <span className="text-[10px] bg-violet-50 dark:bg-violet-950 text-violet-600 dark:text-violet-400 px-1.5 py-0.5 rounded-full">{c.maquinas} máq.</span>}
-            {c.notebooks > 0 && <span className="text-[10px] bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded-full">{c.notebooks} nb.</span>}
-          </div>
-        )
-      },
-    },
-    {
-      accessorKey: 'ativo',
-      header: 'Status',
-      cell: ({ row }) => <BoolBadge value={row.original.ativo} labelTrue="Ativo" labelFalse="Inativo" />,
-    },
-    {
-      id: 'acoes',
-      header: '',
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2 justify-end">
-          <button type="button" onClick={() => openEdit(row.original)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950 transition">
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button type="button" onClick={() => setConfirmDelete(row.original)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950 transition">
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ),
-    },
-  ], [])
-
-  const inputCls = "px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 
   const filters = (
     <>
@@ -170,13 +243,13 @@ export default function SetoresPage() {
         <input value={searchInput} onChange={e => { setSearch(e.target.value); setPage(1) }}
           placeholder="Buscar setor..." className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" />
       </div>
-      <select value={ativo} onChange={e => { setAtivo(e.target.value); setPage(1) }} className={inputCls}>
-        <option value="">Todos</option>
-        <option value="true">Ativos</option>
-        <option value="false">Inativos</option>
-      </select>
     </>
   )
+
+  if (!isAdmin) {
+    if (carregandoPerfil) return null
+    return <AcessoRestrito recurso="os setores" />
+  }
 
   return (
     <div className="p-4 md:p-6 max-w-screen-2xl mx-auto">
@@ -187,8 +260,47 @@ export default function SetoresPage() {
         </button>
       </PageHeader>
 
-      <DataTable columns={columns} data={data} total={total} page={page}
-        totalPages={totalPages} onPageChange={setPage} isLoading={loading} filters={filters} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {filters}
+      </div>
+
+      {loading && data.length === 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-52 animate-pulse rounded-xl border border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900" />
+          ))}
+        </div>
+      ) : data.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500 dark:border-slate-800">
+          Nenhum setor encontrado.
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {data.map(setor => (
+            <SetorCard
+              key={setor.id}
+              setor={setor}
+              onEditar={() => openEdit(setor)}
+              onAuditoria={() => setAuditoria(setor)}
+              onExcluir={() => abrirConfirmacao(setor)}
+            />
+          ))}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-end gap-2 text-xs text-slate-500">
+          <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage(page - 1)}
+            className="rounded-lg border border-slate-200 p-1.5 transition hover:bg-white disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800">
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <span className="min-w-[60px] text-center">{page} / {totalPages}</span>
+          <button type="button" aria-label="Próxima página" disabled={page >= totalPages} onClick={() => setPage(page + 1)}
+            className="rounded-lg border border-slate-200 p-1.5 transition hover:bg-white disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800">
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <AnimatePresence initial={false}>
         {/* Modal de criação/edição */}
@@ -215,13 +327,6 @@ export default function SetoresPage() {
                   className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Descrição opcional..." />
               </div>
-              {editing && (
-                <label className="flex items-center gap-3 cursor-pointer p-3 rounded-lg bg-slate-50 dark:bg-slate-800">
-                  <input type="checkbox" checked={formAtivo} onChange={e => setFormAtivo(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-                  <span className="text-sm text-slate-700 dark:text-slate-300">Setor ativo</span>
-                </label>
-              )}
             </div>
             <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex gap-2">
               <button type="button" onClick={() => setShowForm(false)}
@@ -237,14 +342,20 @@ export default function SetoresPage() {
           </AnimatedSheetFrame>
         )}
 
-        {confirmDelete && (
-          <ConfirmDialog
-            key={`desativar-setor-${confirmDelete.id}`}
-            title="Desativar setor"
-            description={`Desativar "${confirmDelete.nome}"? Os itens vinculados não serão afetados.`}
-            onConfirm={() => handleDelete(confirmDelete)}
-            onCancel={() => setConfirmDelete(null)}
-            loading={deleting}
+        {auditoria && (
+          <AnimatedSheetFrame key={`auditoria-setor-${auditoria.id}`} onClose={() => setAuditoria(null)} className="max-w-2xl">
+            <SetorAuditoria setor={auditoria} onClose={() => setAuditoria(null)} />
+          </AnimatedSheetFrame>
+        )}
+
+        {confirmacao && (
+          <SetorAcaoDialog
+            key={`setor-${confirmacao.setor.id}`}
+            setor={confirmacao.setor}
+            vinculos={confirmacao.vinculos}
+            processando={processando}
+            onConfirmar={confirmar}
+            onCancelar={() => setConfirmacao(null)}
           />
         )}
       </AnimatePresence>

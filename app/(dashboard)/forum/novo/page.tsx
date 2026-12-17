@@ -89,7 +89,7 @@ export default function NovoTopicoPage() {
         <div>
           <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Título *</label>
           <input value={titulo} onChange={e => setTitulo(e.target.value)} className={inp}
-            placeholder="Ex: Problema com impressora da sala 302 — solução encontrada" />
+            placeholder="Ex: Problema com impressora da sala 302 - solução encontrada" />
         </div>
 
         <div>

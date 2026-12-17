@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { AcessoRestrito } from '@/components/layout/acesso-restrito'
 import { PageHeader } from '@/components/layout/page-header'
 import { AnimatedDialogFrame } from '@/components/layout/motion-primitives'
 import { UsuarioModal } from '@/components/modals/usuario-modal'
@@ -40,7 +41,7 @@ const PERFIL_LABELS: Record<string, string> = {
 }
 
 export default function UsuariosPage() {
-  const { data: session } = useSession()
+  const { data: session, status: sessionStatus } = useSession()
   const router = useRouter()
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoUsuario[]>([])
@@ -118,7 +119,6 @@ export default function UsuariosPage() {
     const params = new URLSearchParams({
       usuario_id: usuario.id,
       usuario_label: usuario.nome || usuario.email,
-      edicoes: '1',
     })
     const targetHref = `/movimentacoes?${params.toString()}`
     setNavigatingUserId(usuario.id)
@@ -139,12 +139,8 @@ export default function UsuariosPage() {
   }
 
   if (!canManage) {
-    return (
-      <div className="p-6 flex flex-col items-center justify-center min-h-[60vh] text-center">
-        <h2 className="mb-2 text-lg font-semibold text-white">Acesso Restrito</h2>
-        <p className="text-sm text-slate-500">Apenas administradores e desenvolvimento podem gerenciar usuários.</p>
-      </div>
-    )
+    if (sessionStatus === 'loading') return null
+    return <AcessoRestrito recurso="os usuários do sistema" />
   }
 
   return (
@@ -221,6 +217,15 @@ export default function UsuariosPage() {
           Usuários cadastrados
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {loading && usuarios.length === 0 && Array.from({ length: 8 }).map((_, index) => (
+            <div key={`skeleton-${index}`} className="h-44 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="space-y-3">
+                <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-3 w-1/2 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="mt-6 h-10 animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
+              </div>
+            </div>
+          ))}
           <AnimatePresence initial={false}>
             {usuarios.map(usuario => {
               const totalAcoes = usuario.total_acoes ?? 0

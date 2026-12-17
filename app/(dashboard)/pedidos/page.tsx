@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
+  ArrowRight,
   ArrowUpRight,
   Check,
   CheckCircle2,
@@ -19,8 +20,13 @@ import {
   Loader2,
   MessageCircle,
   PackagePlus,
+  Pencil,
   Send,
   ShieldAlert,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  Wrench,
   X,
   XCircle,
 } from 'lucide-react'
@@ -29,6 +35,7 @@ import { usePermission } from '@/hooks/use-permission'
 import { AnimatedSheetFrame } from '@/components/layout/motion-primitives'
 import { OverviewExportMenu, type OverviewExportConfig } from '@/components/tables/overview-export-menu'
 import { cn } from '@/lib/utils'
+import { rotuloCampo } from '@/lib/rotulo-campo'
 import {
   buildHref,
   buildInspectHref,
@@ -103,10 +110,10 @@ const RESOURCE_LABELS: Record<string, string> = {
   ramais: 'Ramais',
   racks: 'Racks',
   colaboradores: 'Colaboradores',
-  alocacoes_maquinas: 'Alocações — Máquinas',
-  alocacoes_notebooks: 'Alocações — Notebooks',
-  alocacoes_aparelhos: 'Alocações — Aparelhos',
-  alocacoes_ramais: 'Alocações — Ramais',
+  alocacoes_maquinas: 'Alocações - Máquinas',
+  alocacoes_notebooks: 'Alocações - Notebooks',
+  alocacoes_aparelhos: 'Alocações - Aparelhos',
+  alocacoes_ramais: 'Alocações - Ramais',
   forum_arquivos: 'Uploads de arquivos',
 }
 
@@ -118,6 +125,16 @@ const ACTION_LABELS: Record<string, string> = {
   DEALLOCATE: 'Desalocação',
   CORRECTION: 'Correção',
   UPLOAD: 'Upload de arquivo',
+}
+
+const ACTION_ICONS: Record<string, typeof Database> = {
+  CREATE: PackagePlus,
+  UPDATE: Pencil,
+  DELETE: Trash2,
+  ALLOCATE: UserPlus,
+  DEALLOCATE: UserMinus,
+  CORRECTION: Wrench,
+  UPLOAD: FileUp,
 }
 
 const KIND_META: Record<PedidoKind, { label: string; description: string; tone: string; icon: typeof Database }> = {
@@ -145,6 +162,8 @@ const FIELD_LABELS: Record<string, string> = {
   setor_id: 'Setor',
   localidade_id: 'Localidade',
   colaborador_id: 'Colaborador',
+  alocar_colaborador_id: 'Alocar ao colaborador',
+  alocar_whatsapp: 'WhatsApp no ramal',
   maquina_id: 'Máquina',
   notebook_id: 'Notebook',
   aparelho_id: 'Aparelho',
@@ -184,6 +203,7 @@ const DISPLAY_ONLY_KEYS = new Set([
   'setor_nome',
   'localidade_nome',
   'colaborador_nome',
+  'alocar_colaborador_nome',
   'maquina_label',
   'notebook_label',
   'aparelho_label',
@@ -232,12 +252,12 @@ const ALLOCATION_REVIEW_KEYS: Record<string, string[]> = {
 
 const STATUS_META: Record<PedidoStatus, { label: string; tone: string; icon: typeof Clock3 }> = {
   pendente: { label: 'Pendentes', tone: 'border-amber-500/30 bg-amber-500/10 text-amber-200', icon: Clock3 },
-  aprovada: { label: 'Aprovados', tone: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200', icon: CheckCircle2 },
-  recusada: { label: 'Recusados', tone: 'border-rose-500/30 bg-rose-500/10 text-rose-200', icon: XCircle },
+  aprovada: { label: 'Aprovados', tone: 'border-green-500/30 bg-green-500/10 text-green-200', icon: CheckCircle2 },
+  recusada: { label: 'Recusados', tone: 'border-red-400/30 bg-red-400/10 text-red-300', icon: XCircle },
 }
 
 function formatDate(value: string | null) {
-  if (!value) return '—'
+  if (!value) return 'Sem data'
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',
@@ -298,7 +318,7 @@ function formatValue(value: unknown, key: string, source: JsonRecord) {
     if (isUuid(value)) return FIELD_LABELS[key] ? `${FIELD_LABELS[key]} vinculado` : 'Registro vinculado'
   }
   if (isUuid(value)) return FIELD_LABELS[key] ? `${FIELD_LABELS[key]} vinculado` : 'Registro vinculado'
-  if (value === null || value === undefined || value === '') return '—'
+  if (value === null || value === undefined || value === '') return 'vazio'
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não'
   if (value instanceof Date) return formatDate(value.toISOString())
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
@@ -421,7 +441,11 @@ function diffRows(pedido: Pedido): DiffRow[] {
   const previous = pedido.dados_anteriores ?? {}
   const next = pedido.dados_propostos ?? {}
 
-  return reviewKeys(pedido).map(key => {
+  // O colaborador a alocar vem primeiro: é o que a pessoa quer conferir antes de aprovar.
+  const chaves = reviewKeys(pedido)
+  const ordenadas = [...chaves.filter(k => k === 'alocar_colaborador_id'), ...chaves.filter(k => k !== 'alocar_colaborador_id')]
+
+  return ordenadas.map(key => {
     let after = next[key]
     let afterSource = next
     if (pedido.acao === 'DELETE') {
@@ -435,7 +459,7 @@ function diffRows(pedido: Pedido): DiffRow[] {
 
     return {
       key,
-      label: FIELD_LABELS[key] ?? key.replace(/_/g, ' '),
+      label: FIELD_LABELS[key] ?? rotuloCampo(key),
       before: previous[key],
       after,
       beforeSource: previous,
@@ -571,6 +595,55 @@ function requestSummary(pedido: Pedido) {
     .join(' · ')
 }
 
+/**
+ * Resumo da mudança no card: cada campo numa linha ("campo", antes riscado →
+ * depois), sempre com a mesma altura; o resto fica no detalhe.
+ */
+type LinhaMudanca = { chave: string; texto: string } | { chave: string; rotulo: string; antes: string; depois: string }
+
+function CardMudanca({ pedido, grupo, maloteCount }: { pedido: Pedido; grupo: Pedido[]; maloteCount: number }) {
+  const linhas = (maloteCount > 1 ? grupo : [pedido]).flatMap((item): LinhaMudanca[] => {
+    const rows = diffRows(item)
+    const especial = (item.tipo_recurso === 'forum_arquivos' && item.acao === 'UPLOAD')
+      || item.acao === 'DELETE' || item.acao === 'DEALLOCATE' || isTrocaAlocacao(item) || rows.length === 0
+    if (especial) return [{ chave: item.id, texto: requestSummary(item) }]
+    return rows.map(row => ({
+      chave: `${item.id}-${row.key}`,
+      rotulo: row.label,
+      antes: formatValue(row.before, row.key, row.beforeSource),
+      depois: formatValue(row.after, row.key, row.afterSource),
+    }))
+  })
+  const visiveis = linhas.slice(0, 2)
+  const resto = linhas.length - visiveis.length
+
+  return (
+    <div className="flex flex-1 flex-col gap-1.5">
+      {visiveis.map(linha => (
+        'texto' in linha ? (
+          <p key={linha.chave} className="line-clamp-2 text-xs font-medium leading-5 text-slate-200">{linha.texto}</p>
+        ) : (
+          <div key={linha.chave} className="min-w-0">
+            <p className="truncate text-[11px] font-medium text-slate-500">{linha.rotulo}</p>
+            <p className="flex min-w-0 items-center gap-1.5 text-xs leading-5">
+              <span className="min-w-0 max-w-[45%] truncate text-slate-500 line-through decoration-slate-600" title={linha.antes}>{linha.antes}</span>
+              <ArrowRight className="h-3 w-3 shrink-0 text-slate-500" aria-hidden />
+              <span className="min-w-0 flex-1 truncate font-semibold text-slate-100" title={linha.depois}>{linha.depois}</span>
+            </p>
+          </div>
+        )
+      ))}
+      {(resto > 0 || maloteCount > 1) && (
+        <p className="mt-auto pt-1 text-[11px] text-slate-500">
+          {maloteCount > 1 ? `${maloteCount} pedidos no malote` : ''}
+          {maloteCount > 1 && resto > 0 ? ' · ' : ''}
+          {resto > 0 ? `+${resto} no detalhe` : ''}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function firstString(...values: unknown[]) {
   const found = values.find(value => typeof value === 'string' && value.trim())
   return found ? String(found) : ''
@@ -655,7 +728,7 @@ function buildContextRows(pedido: Pedido) {
     isTrocaAlocacao(pedido) ? ['Alterações', '2 alterações: desalocação e alocação'] : null,
   ]
     .filter((row): row is [string, string] => Array.isArray(row))
-    .filter(([, value]) => value && value !== '—')
+    .filter(([, value]) => value && value !== '—' && value !== 'vazio')
     .map(([label, value]) => ({ label, value }))
 }
 
@@ -1012,113 +1085,182 @@ export default function PedidosPage() {
           </div>
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,0.65fr)_minmax(0,1.35fr)]">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            {(Object.keys(KIND_META) as PedidoKind[]).map(kind => {
-              const meta = KIND_META[kind]
-              const Icon = meta.icon
-              const active = kindFilter === kind
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => {
-                    setKindFilter(active ? '' : kind)
-                    notifyPedidoToast(
-                      active ? 'Filtro removido' : meta.label,
-                      active ? 'Todos os tipos de pedido voltaram a aparecer.' : meta.description,
-                      kind === 'upload' ? '#06b6d4' : '#3b82f6',
-                    )
-                  }}
-                  className={cn(
-                    'flex min-h-16 items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition',
-                    active ? meta.tone : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700',
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className={cn(
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
-                      active ? 'border-current/30 bg-white/5' : 'border-slate-800 bg-slate-900 text-slate-400',
-                    )}>
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <span className="truncate text-sm font-semibold">{meta.label}</span>
-                  </div>
-                  <span className="shrink-0 text-2xl font-bold text-white">{overview.byKind[kind]}</span>
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="grid gap-3 xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
-            <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
-            {(Object.keys(STATUS_META) as PedidoStatus[]).map(status => {
-              const meta = STATUS_META[status]
-              const Icon = meta.icon
-              const active = statusFilter === status
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(active ? '' : status)
-                    notifyPedidoToast(
-                      active ? 'Filtro removido' : meta.label,
-                      active ? 'Todos os status voltaram a aparecer.' : `Mostrando somente pedidos ${meta.label.toLowerCase()}.`,
-                      status === 'pendente' ? '#f59e0b' : status === 'aprovada' ? '#10b981' : '#f43f5e',
-                    )
-                  }}
-                  className={cn(
-                    'flex items-center justify-between gap-3 rounded-lg border p-2.5 text-left transition',
-                    active ? meta.tone : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700',
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Icon className="h-3.5 w-3.5" />
-                    <p className="truncate text-xs font-semibold">{meta.label}</p>
-                  </div>
-                  <span className="text-lg font-bold text-white">{overview.byStatus[status]}</span>
-                </button>
-              )
-            })}
+        {/* 1) Status: o que precisa de atenção primeiro, com a distribuição da fila. */}
+        {(() => {
+          const totalStatus = overview.byStatus.pendente + overview.byStatus.aprovada + overview.byStatus.recusada
+          const ordem: PedidoStatus[] = ['pendente', 'aprovada', 'recusada']
+          const barra: Record<PedidoStatus, string> = { pendente: 'bg-amber-400', aprovada: 'bg-green-500', recusada: 'bg-red-400' }
+          const chip: Record<PedidoStatus, string> = {
+            pendente: 'bg-amber-500/15 text-amber-300',
+            aprovada: 'bg-green-500/15 text-green-300',
+            recusada: 'bg-red-400/15 text-red-300',
+          }
+          return (
+            <div className="mb-3">
+              <div className="mb-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-800" role="img" aria-label="Distribuição dos pedidos por status">
+                {ordem.map(status => {
+                  const valor = overview.byStatus[status]
+                  if (!valor || !totalStatus) return null
+                  return (
+                    <span
+                      key={status}
+                      className={cn('h-full transition-[width,opacity] duration-300 first:rounded-l-full last:rounded-r-full', barra[status], statusFilter && statusFilter !== status && 'opacity-30')}
+                      style={{ width: `${(valor / totalStatus) * 100}%` }}
+                    />
+                  )
+                })}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {ordem.map(status => {
+                  const meta = STATUS_META[status]
+                  const Icon = meta.icon
+                  const active = statusFilter === status
+                  const valor = overview.byStatus[status]
+                  const pct = totalStatus ? Math.round((valor / totalStatus) * 100) : 0
+                  const destaque = status === 'pendente' && valor > 0
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setStatusFilter(active ? '' : status)
+                        notifyPedidoToast(
+                          active ? 'Filtro removido' : meta.label,
+                          active ? 'Todos os status voltaram a aparecer.' : `Mostrando somente pedidos ${meta.label.toLowerCase()}.`,
+                          status === 'pendente' ? '#f59e0b' : status === 'aprovada' ? '#10b981' : '#f43f5e',
+                        )
+                      }}
+                      className={cn(
+                        'flex items-center gap-3 rounded-lg border p-3 text-left transition',
+                        active ? meta.tone : destaque ? 'border-amber-500/40 bg-amber-500/5 text-slate-200 hover:border-amber-400/60' : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700',
+                        statusFilter && !active && 'opacity-60',
+                      )}
+                    >
+                      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', chip[status])}>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-slate-400">{meta.label}</span>
+                        <span className="flex items-baseline gap-2">
+                          <span className="text-2xl font-bold leading-tight text-white tabular-nums">{valor}</span>
+                          <span className="text-xs tabular-nums text-slate-500">{pct}%</span>
+                        </span>
+                      </span>
+                      {destaque && !active && (
+                        <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">Revisar</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
+          )
+        })()}
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          {/* 2) Ações solicitadas: barras ordenadas da mais pedida para a menos. */}
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
             <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
               <GitPullRequest className="h-3.5 w-3.5" />
               Ações solicitadas
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {overview.byAction.map(item => {
-                const active = actionFilter === item.action
+            {(() => {
+              const maior = Math.max(1, ...overview.byAction.map(item => item.count))
+              const itens = [...overview.byAction].sort((a, b) => b.count - a.count)
+              return (
+                <div className="grid gap-1.5 sm:grid-cols-2 sm:gap-x-4">
+                  {itens.map(item => {
+                    const active = actionFilter === item.action
+                    const Icon = ACTION_ICONS[item.action] ?? GitPullRequest
+                    const vazio = item.count === 0
+                    return (
+                      <button
+                        key={item.action}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={vazio && !active}
+                        onClick={() => {
+                          setActionFilter(active ? '' : item.action)
+                          notifyPedidoToast(
+                            active ? 'Filtro removido' : item.label,
+                            active ? 'Todas as ações voltaram a aparecer.' : `Mostrando pedidos de ${item.label.toLowerCase()}.`,
+                            '#3b82f6',
+                          )
+                        }}
+                        className={cn(
+                          'group rounded-md border px-2.5 py-2 text-left transition disabled:cursor-default',
+                          active ? 'border-blue-500 bg-blue-500/10' : 'border-transparent hover:border-slate-700 hover:bg-slate-900',
+                          vazio && !active && 'opacity-45',
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Icon className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-blue-300' : 'text-slate-400')} />
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-200">{item.label}</span>
+                          <span className="text-sm font-bold tabular-nums text-white">{item.count}</span>
+                        </span>
+                        <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-slate-800">
+                          <span
+                            className={cn('block h-full rounded-full transition-[width] duration-300', active ? 'bg-blue-400' : 'bg-blue-500/70 group-hover:bg-blue-500')}
+                            style={{ width: `${(item.count / maior) * 100}%` }}
+                          />
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })()}
+          </div>
+
+          {/* 3) Tipo do pedido. */}
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+            <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
+              <Layers3 className="h-3.5 w-3.5" />
+              Tipo de pedido
+            </div>
+            <div className="grid min-w-0 grid-cols-1 gap-2">
+              {(Object.keys(KIND_META) as PedidoKind[]).map(kind => {
+                const meta = KIND_META[kind]
+                const Icon = meta.icon
+                const active = kindFilter === kind
+                const totalTipos = overview.byKind.inventario + overview.byKind.upload
+                const pct = totalTipos ? Math.round((overview.byKind[kind] / totalTipos) * 100) : 0
                 return (
                   <button
-                    key={item.action}
+                    key={kind}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
-                      setActionFilter(active ? '' : item.action)
+                      setKindFilter(active ? '' : kind)
                       notifyPedidoToast(
-                        active ? 'Filtro removido' : item.label,
-                        active ? 'Todas as ações voltaram a aparecer.' : `Mostrando pedidos de ${item.label.toLowerCase()}.`,
-                        '#3b82f6',
+                        active ? 'Filtro removido' : meta.label,
+                        active ? 'Todos os tipos de pedido voltaram a aparecer.' : meta.description,
+                        kind === 'upload' ? '#06b6d4' : '#3b82f6',
                       )
                     }}
                     className={cn(
-                      'rounded-md border p-2.5 text-left transition',
-                      active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-100'
-                        : 'border-transparent bg-slate-900 text-slate-300 hover:border-slate-700',
+                      'w-full min-w-0 rounded-lg border px-3 py-2.5 text-left transition',
+                      active ? meta.tone : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700',
+                      kindFilter && !active && 'opacity-60',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-semibold">{item.label}</span>
-                      <span className="text-base font-bold text-white">{item.count}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">pedidos</p>
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', kind === 'upload' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-blue-500/15 text-blue-300')}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-200">{meta.label}</span>
+                        <span className="block truncate text-xs text-slate-500">{meta.description}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-xl font-bold leading-tight tabular-nums text-white">{overview.byKind[kind]}</span>
+                        <span className="block text-[11px] tabular-nums text-slate-500">{pct}%</span>
+                      </span>
+                    </span>
                   </button>
                 )
               })}
-            </div>
             </div>
           </div>
         </div>
@@ -1138,7 +1280,6 @@ export default function PedidosPage() {
         >
           {filteredGroups.map(group => {
               const pedido = group.representative
-              const rows = group.pedidos.flatMap(item => diffRows(item))
               const isPending = pedido.status === 'pendente'
               const reviewing = reviewingId === pedido.id
               const maloteCount = maloteCounts.get(group.key) ?? group.pedidos.length
@@ -1154,7 +1295,7 @@ export default function PedidosPage() {
                   transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                   className="flex min-h-56 flex-col rounded-xl border border-slate-800 bg-slate-900/75 p-3 transition hover:border-blue-500/70"
                 >
-                  <button type="button" onClick={() => openPedido(pedido)} className="flex-1 text-left">
+                  <button type="button" onClick={() => openPedido(pedido)} className="flex flex-1 flex-col text-left">
                     <div className="mb-3 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
@@ -1176,19 +1317,9 @@ export default function PedidosPage() {
                       </div>
                     </div>
 
-                    <div className="mb-3 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
-                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Mudança proposta</p>
-                      <p className="line-clamp-2 text-xs font-medium leading-5 text-slate-200">
-                        {maloteCount > 1
-                          ? group.pedidos.slice(0, 2).map(item => requestSummary(item)).join(' · ')
-                          : requestSummary(pedido)}
-                      </p>
-                      {maloteCount > 1 && (
-                        <p className="mt-2 text-xs text-slate-500">
-                          {maloteCount} pedidos no malote{group.pedidos.length > 2 ? ` · +${group.pedidos.length - 2} item(ns)` : ''}
-                        </p>
-                      )}
-                      {maloteCount === 1 && rows.length > 2 && <p className="mt-2 text-xs text-slate-500">+{rows.length - 2} campo(s) no detalhe</p>}
+                    <div className="mb-3 flex flex-1 flex-col rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Mudança proposta</p>
+                      <CardMudanca pedido={pedido} grupo={group.pedidos} maloteCount={maloteCount} />
                     </div>
 
                     <div className="grid gap-1 text-xs text-slate-400">

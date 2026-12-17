@@ -24,6 +24,7 @@ export const TABELA_LABELS: Record<string, string> = {
   racks: 'Racks',
   colaboradores: 'Colaboradores',
   monitores: 'Monitores',
+  setores: 'Setores',
   solicitacoes: 'Solicitações',
   alocacoes_maquinas: 'Alocações de Máquinas',
   alocacoes_notebooks: 'Alocações de Notebooks',

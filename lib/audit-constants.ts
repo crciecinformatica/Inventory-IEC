@@ -21,16 +21,32 @@ export interface AuditLog {
 }
 
 export const ACAO_COLORS: Record<string, string> = {
-  CREATE:          'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
+  CREATE:          'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
   UPDATE:          'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-  DELETE:          'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
+  DELETE:          'bg-red-200 text-red-800 dark:bg-red-950 dark:text-red-300',
   ALOCAR:          'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
   DESALOCAR:       'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
   EDITAR_ALOCACAO: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  APROVAR:         'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-  REJEITAR:        'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
-  RECUSAR:         'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+  APROVAR:         'bg-green-100 text-green-600 dark:bg-green-950 dark:text-green-400',
+  REJEITAR:        'bg-red-100 text-red-500 dark:bg-red-950 dark:text-red-400',
+  RECUSAR:         'bg-red-100 text-red-500 dark:bg-red-950 dark:text-red-400',
   RESTAURAR:       'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
+  LOTE:            'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950 dark:text-fuchsia-300',
+}
+
+/** Cor (hex) de cada ação nos gráficos: exclusão vermelho, recusa/rejeição um vermelho-rosado, aprovação verde. */
+export const ACAO_HEX: Record<string, string> = {
+  CREATE: '#14b8a6',
+  UPDATE: '#3b82f6',
+  DELETE: '#dc2626',
+  ALOCAR: '#8b5cf6',
+  DESALOCAR: '#f97316',
+  EDITAR_ALOCACAO: '#f59e0b',
+  APROVAR: '#22c55e',
+  REJEITAR: '#f87171',
+  RECUSAR: '#f87171',
+  RESTAURAR: '#06b6d4',
+  LOTE: '#d946ef',
 }
 
 export const ACAO_LABELS: Record<string, string> = {
@@ -44,6 +60,7 @@ export const ACAO_LABELS: Record<string, string> = {
   REJEITAR:        'Rejeição',
   RECUSAR:         'Recusa',
   RESTAURAR:       'Restauração',
+  LOTE:            'Processo em lote',
 }
 
 export const TABELAS_OPCOES = [
@@ -55,6 +72,7 @@ export const TABELAS_OPCOES = [
   { value: 'ramais',              label: 'Ramais' },
   { value: 'racks',               label: 'Racks' },
   { value: 'colaboradores',       label: 'Colaboradores' },
+  { value: 'setores',             label: 'Setores' },
   { value: 'movimentacoes',       label: 'Movimentações' },
   { value: 'usuarios',            label: 'Usuários' },
   { value: 'solicitacoes_usuarios', label: 'Solicitações de Usuário' },
@@ -71,3 +89,48 @@ export const TABELAS_OPCOES = [
   { value: 'alocacoes_ramais',    label: 'Alocações - Ramais' },
   { value: 'alocacoes_monitores', label: 'Alocações - Monitores' },
 ]
+
+/** Nome do item no singular, para montar o nome do processo ("Criação de Ramal"). */
+const ITEM_SINGULAR: Record<string, string> = {
+  maquinas: 'Máquina',
+  notebooks: 'Notebook',
+  aparelhos: 'Aparelho',
+  impressoras: 'Impressora',
+  monitores: 'Monitor',
+  ramais: 'Ramal',
+  racks: 'Rack',
+  colaboradores: 'Colaborador',
+  setores: 'Setor',
+  localidades: 'Localidade',
+  usuarios: 'Usuário',
+  alocacoes_maquinas: 'Máquina',
+  alocacoes_notebooks: 'Notebook',
+  alocacoes_aparelhos: 'Aparelho',
+  alocacoes_ramais: 'Ramal',
+  alocacoes_monitores: 'Monitor',
+  forum_topicos: 'Tópico',
+  forum_comentarios: 'Comentário',
+  forum_reacoes: 'Reação',
+  forum_arquivos: 'Arquivo',
+  forum_pastas: 'Pasta',
+}
+
+/** Nome do processo, no lugar da ação técnica: "Alocação de Ramal", "Criação de Máquina", "Aprovação de Pedido". */
+export function nomeDoProcesso(acao: string, tabela: string): string {
+  if (acao === 'LOTE') return 'Processo em lote'
+  const item = ITEM_SINGULAR[tabela]
+  if (tabela === 'solicitacoes_inventario') {
+    const pedido: Record<string, string> = {
+      CREATE: 'Abertura de Pedido',
+      UPDATE: 'Atualização de Pedido',
+      APROVAR: 'Aprovação de Pedido',
+      RECUSAR: 'Recusa de Pedido',
+      REJEITAR: 'Recusa de Pedido',
+      DELETE: 'Exclusão de Pedido',
+    }
+    return pedido[acao] ?? `${ACAO_LABELS[acao] ?? acao} de Pedido`
+  }
+  if (tabela === 'solicitacoes_usuarios') return `${ACAO_LABELS[acao] ?? acao} de Solicitação de Acesso`
+  const base = ACAO_LABELS[acao] ?? acao
+  return item ? `${base} de ${item}` : base
+}

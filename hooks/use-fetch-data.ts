@@ -26,6 +26,9 @@ export function useFetchData<T>(
   })
   const retryCount = useRef(0)
 
+  // Chave estável: objetos `params` novos a cada render não refazem a busca.
+  const paramsKey = JSON.stringify(params)
+
   useEffect(() => {
     let cancelled = false
 
@@ -33,7 +36,7 @@ export function useFetchData<T>(
       setState(prev => ({ ...prev, loading: true }))
 
       const searchParams = new URLSearchParams({ page: String(page), limit: '20' })
-      Object.entries(params).forEach(([key, value]) => {
+      Object.entries(JSON.parse(paramsKey) as Record<string, string>).forEach(([key, value]) => {
         if (value) searchParams.set(key, value)
       })
 
@@ -77,7 +80,7 @@ export function useFetchData<T>(
 
     fetchData()
     return () => { cancelled = true }
-  }, [page, refreshKey, endpoint, router, JSON.stringify(params)])
+  }, [page, refreshKey, endpoint, router, paramsKey])
 
   return state
 }

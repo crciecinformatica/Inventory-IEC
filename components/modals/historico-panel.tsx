@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { History, ChevronDown, ChevronUp, Loader2, User, Edit, Plus, Trash2, Link, Unlink, RotateCcw, CheckCircle2, XCircle } from 'lucide-react'
+import { History, ChevronDown, ChevronUp, Loader2, User, Edit, Plus, Trash2, Link, Unlink, RotateCcw, CheckCircle2, XCircle, Layers } from 'lucide-react'
 
 interface AuditEntry {
   id: string
@@ -24,6 +24,7 @@ const ACAO_CONFIG: Record<string, { label: string; color: string; icon: React.El
   RESTAURAR:       { label: 'Restauração',         color: 'bg-cyan-500',   icon: RotateCcw },
   APROVAR:         { label: 'Aprovação',           color: 'bg-emerald-500', icon: CheckCircle2 },
   RECUSAR:         { label: 'Recusa',              color: 'bg-rose-500',   icon: XCircle  },
+  LOTE:            { label: 'Processo em lote',    color: 'bg-fuchsia-500', icon: Layers   },
 }
 
 interface Props {

@@ -173,7 +173,10 @@ export function FileUploadButton({ onFileUpload, parentId, parentType, disabled 
             {previews.map(preview => (
               <div key={preview.id} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/80 p-2">
                 {preview.url ? (
-                  <img src={preview.url} alt="" className="h-12 w-12 rounded-md object-cover" />
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização local (blob:), next/image não otimiza */}
+                    <img src={preview.url} alt="" className="h-12 w-12 rounded-md object-cover" />
+                  </>
                 ) : (
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-slate-800 text-slate-400">
                     <FileIcon className="h-5 w-5" />
@@ -183,7 +186,7 @@ export function FileUploadButton({ onFileUpload, parentId, parentType, disabled 
                   <p className="truncate text-sm font-medium text-slate-200">{preview.file.name}</p>
                   <p className="text-xs text-slate-500">{formatFileSize(preview.file.size)}</p>
                 </div>
-                <button
+                <button aria-label="Remover arquivo"
                   type="button"
                   onClick={() => removePreview(preview.id)}
                   disabled={isUploading}

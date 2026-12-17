@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  Folder, FolderOpen, FileText, FileImage, File,
-  ChevronRight, Plus, Upload, Trash2, Loader2,
+  Folder, FileText, FileImage, File,
+  ChevronRight, Upload, Trash2, Loader2,
   Home, Download, X, Pencil, FolderPlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -116,7 +116,7 @@ export default function DocumentosPage() {
     setCurrentId(pastaParam)
   }, [pastaParam])
 
-  useEffect(() => { load(currentId) }, [currentId])
+  useEffect(() => { load(currentId) }, [currentId, load])
 
   useEffect(() => {
     const currentFolder = currentId ? breadcrumb[breadcrumb.length - 1] : null
@@ -491,7 +491,7 @@ export default function DocumentosPage() {
                   <>
                     <Upload className="mx-auto mb-2 h-8 w-8 text-slate-600" />
                     <p className="text-sm text-slate-400">Clique ou arraste o arquivo</p>
-                    <p className="text-[11px] text-slate-400 mt-1">PDF, imagens, Word, Excel, TXT — máx 20MB</p>
+                    <p className="text-[11px] text-slate-400 mt-1">PDF, imagens, Word, Excel, TXT - máx 20MB</p>
                   </>
                 )}
               </div>

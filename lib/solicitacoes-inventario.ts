@@ -139,6 +139,24 @@ export function getResourceDelegate(tipoRecurso: string) {
   return (prisma as unknown as Record<string, ResourceDelegate>)[recurso.delegate] ?? null
 }
 
+/** Pedido de criação que já traz o colaborador a alocar (campos `alocar_*`): não são colunas do item. */
+const ALOCACAO_INICIAL_CHAVES = ['alocar_colaborador_id', 'alocar_colaborador_nome', 'alocar_whatsapp'] as const
+
+const ALOCACAO_INICIAL_TABELA: Record<string, { tabela: string; chave: string; rotulo: string } | undefined> = {
+  maquinas: { tabela: 'alocacoes_maquinas', chave: 'maquina_id', rotulo: 'Máquina' },
+  notebooks: { tabela: 'alocacoes_notebooks', chave: 'notebook_id', rotulo: 'Notebook' },
+  aparelhos: { tabela: 'alocacoes_aparelhos', chave: 'aparelho_id', rotulo: 'Aparelho' },
+  ramais: { tabela: 'alocacoes_ramais', chave: 'ramal_id', rotulo: 'Ramal' },
+}
+
+function separarAlocacaoInicial(dados: Record<string, unknown>) {
+  const itens = { ...dados }
+  const colaboradorId = typeof itens.alocar_colaborador_id === 'string' && itens.alocar_colaborador_id ? itens.alocar_colaborador_id : null
+  const whatsapp = itens.alocar_whatsapp === true
+  for (const chave of ALOCACAO_INICIAL_CHAVES) delete itens[chave]
+  return { itens, colaboradorId, whatsapp }
+}
+
 export function cleanInventarioPayload(payload: unknown) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {}
   const clean = { ...withoutLegacyVirtualFields(payload as Record<string, unknown>) }
@@ -226,6 +244,7 @@ export async function enriquecerPayloadInventario(tipoRecurso: string, payload: 
     findLabel('setores', enriched.setor_id, ['nome']).then(label => { if (label) enriched.setor_nome = label }),
     findLabel('localidades', enriched.localidade_id, ['nome']).then(label => { if (label) enriched.localidade_nome = label }),
     findLabel('colaboradores', enriched.colaborador_id, ['nome', 'codigo']).then(label => { if (label) enriched.colaborador_nome = label }),
+    findLabel('colaboradores', enriched.alocar_colaborador_id, ['nome', 'codigo']).then(label => { if (label) enriched.alocar_colaborador_nome = label }),
     findLabel('maquinas', enriched.maquina_id, ['endereco_ip', 'nome_host', 'identificador', 'modelo']).then(label => { if (label) enriched.maquina_label = label }),
     findLabel('notebooks', enriched.notebook_id, ['numero_patrimonio', 'modelo', 'fabricante']).then(label => { if (label) enriched.notebook_label = label }),
     findLabel('aparelhos', enriched.aparelho_id, ['modelo', 'endereco_ip', 'endereco_mac']).then(label => { if (label) enriched.aparelho_label = label }),
@@ -745,6 +764,40 @@ function primeiroComentario(comentarios: unknown): string | null {
   return null
 }
 
+async function alocarColaboradorNoItemCriado(
+  tipoRecurso: string,
+  itemId: string,
+  colaboradorId: string,
+  whatsapp: boolean,
+  autoria: AutoriaAuditoria,
+) {
+  const alvo = ALOCACAO_INICIAL_TABELA[tipoRecurso]
+  if (!alvo) return
+  const alocacoes = (prisma as unknown as Record<string, ResourceDelegate>)[alvo.tabela]
+  const colaborador = await prisma.colaboradores.findUnique({
+    where: { id: colaboradorId },
+    select: { nome: true, setor_rel: { select: { nome: true } } },
+  })
+  const alocacao = await alocacoes.create({
+    data: {
+      [alvo.chave]: itemId,
+      colaborador_id: colaboradorId,
+      data_inicio: new Date(),
+      ativo: true,
+      ...(tipoRecurso === 'ramais' ? { whatsapp } : {}),
+    },
+  })
+  const setor = colaborador?.setor_rel?.nome ?? null
+  await registrarAuditoria({
+    tabela: alvo.tabela,
+    registro_id: itemId,
+    acao: 'ALOCAR',
+    descricao: `Alocação aprovada junto com a criação: ${colaborador?.nome ?? colaboradorId}${setor ? ` (${setor})` : ''}${tipoRecurso === 'ramais' && whatsapp ? ', WhatsApp: Sim' : ''}`,
+    dados_novos: { alocacao_id: alocacao.id, colaborador_id: colaboradorId, colaborador_nome: colaborador?.nome ?? null, colaborador_setor: setor },
+    ...autoria,
+  })
+}
+
 export async function aplicarSolicitacaoInventario(
   solicitacao: SolicitacaoInventarioAplicavel,
   reviewer: { usuario_id: string | null; usuario_nome: string | null },
@@ -758,7 +811,9 @@ export async function aplicarSolicitacaoInventario(
   if (!delegate) throw new Error('Recurso não suportado')
 
   const acao = solicitacao.acao as SolicitacaoInventarioAcao
-  const dadosPropostos = normalizeInventarioWritePayload(tipoRecurso, cleanInventarioPayload(solicitacao.dados_propostos))
+  const dadosComAlocacao = normalizeInventarioWritePayload(tipoRecurso, cleanInventarioPayload(solicitacao.dados_propostos))
+  // Em pedido de criação, o colaborador escolhido no formulário não é coluna do item: vira a alocação logo após criar.
+  const { itens: dadosPropostos, colaboradorId: alocarColaboradorId, whatsapp: alocarWhatsapp } = separarAlocacaoInicial(dadosComAlocacao)
   const recursoId = solicitacao.recurso_id
   let anterior = recursoId ? await buscarSnapshotInventario(tipoRecurso, recursoId) : null
   let resultado: Record<string, unknown> | null = null
@@ -833,7 +888,14 @@ export async function aplicarSolicitacaoInventario(
         const maquinaId = typeof dadosPropostos.maquina_id === 'string' ? dadosPropostos.maquina_id : null
         await validarColaboradorSemOutraMaquinaAtiva({ colaboradorId, maquinaId })
       }
+      if (acao === 'CREATE' && alocarColaboradorId && ALOCACAO_INICIAL_TABELA[tipoRecurso]?.tabela === 'alocacoes_maquinas') {
+        // Falha antes de criar a máquina (nada fica pela metade).
+        await validarColaboradorSemOutraMaquinaAtiva({ colaboradorId: alocarColaboradorId, maquinaId: null })
+      }
       resultado = await delegate.create({ data: dadosPropostos })
+      if (acao === 'CREATE' && alocarColaboradorId && resultado?.id) {
+        await alocarColaboradorNoItemCriado(tipoRecurso, String(resultado.id), alocarColaboradorId, alocarWhatsapp, autoria)
+      }
     }
     auditAction = recurso.alocacao || acao === 'ALLOCATE' ? 'ALOCAR' : 'CREATE'
   } else if (acao === 'UPDATE' || acao === 'CORRECTION') {

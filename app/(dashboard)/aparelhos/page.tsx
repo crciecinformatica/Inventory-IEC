@@ -17,6 +17,7 @@ import { BoolBadge } from "@/components/dashboard/status-badge";
 import { ForumLinkedIndicator, useForumVinculosResumo } from "@/components/forum/forum-linked-indicator";
 import { AparelhoModal } from "@/components/modals/aparelho-modal";
 import { SetorSelect } from "@/components/modals/setor-select";
+import { useFiltrosNaUrl } from "@/hooks/use-filtros-na-url";
 import { LocalidadeSelect } from "@/components/modals/localidade-select";
 import { Search, Plus } from "lucide-react";
 import { mapTipoAparelho } from "@/lib/utils";
@@ -212,6 +213,9 @@ export default function AparelhosPage() {
 
   // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
   // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  // O link acompanha o filtro de setor/localidade.
+  useFiltrosNaUrl({ setor_id: setorIdFiltro, localidade_id: localidadeIdFiltro })
+
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
@@ -558,7 +562,6 @@ export default function AparelhosPage() {
           setPage(1);
         }}
         placeholder="Filtrar por setor..."
-        allowCreate={false}
         className="w-52"
       />
 

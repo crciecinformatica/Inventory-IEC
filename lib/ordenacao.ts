@@ -20,7 +20,6 @@ export function ordenarInventario(
   camposDiretos: readonly string[],
   padrao: string,
   { relacoes = true, aliases = {} }: { relacoes?: boolean; aliases?: Record<string, string> } = {},
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any {
   const relacao = relacoes ? ALIASES_RELACAO[sort] : undefined
   if (relacao) return { [relacao]: { nome: dir } }

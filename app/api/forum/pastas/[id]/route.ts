@@ -42,6 +42,7 @@ export async function PATCH(request: Request, { params }: Props) {
 
     return NextResponse.json(pasta)
   } catch (err) {
+    console.error('[PATCH /api/forum/pastas/[id]]', err)
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
 }
@@ -81,6 +82,7 @@ export async function DELETE(_: Request, { params }: Props) {
     })
     return NextResponse.json({ ok: true })
   } catch (err) {
+    console.error('[DELETE /api/forum/pastas/[id]]', err)
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
 }

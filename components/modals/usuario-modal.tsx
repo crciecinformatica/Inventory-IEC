@@ -135,7 +135,7 @@ export function UsuarioModal({ usuario, onClose, onRefresh }: Props) {
                 {!isNew && <p className="text-xs text-slate-400">Cadastrado em {formatDate(usuario.created_at)}</p>}
               </div>
             </div>
-            <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <button aria-label="Fechar" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -181,9 +181,9 @@ export function UsuarioModal({ usuario, onClose, onRefresh }: Props) {
               <div>
                 <label className={labelCls}>Perfil de acesso</label>
                 <select {...register('perfil')} className="crc-select">
-                  <option value="viewer">Visualizador — somente leitura</option>
-                  <option value="dev">Desenvolvimento — acesso técnico</option>
-                  <option value="admin">Administrador — acesso total</option>
+                  <option value="viewer">Visualizador - somente leitura</option>
+                  <option value="dev">Desenvolvimento - acesso técnico</option>
+                  <option value="admin">Administrador - acesso total</option>
                 </select>
               </div>
             ) : (
@@ -250,7 +250,7 @@ export function UsuarioModal({ usuario, onClose, onRefresh }: Props) {
 }
 
 function perfilLabel(perfil: string) {
-  if (perfil === 'admin') return 'Administrador — acesso total'
-  if (perfil === 'dev') return 'Desenvolvimento — acesso técnico'
-  return 'Visualizador — somente leitura'
+  if (perfil === 'admin') return 'Administrador - acesso total'
+  if (perfil === 'dev') return 'Desenvolvimento - acesso técnico'
+  return 'Visualizador - somente leitura'
 }

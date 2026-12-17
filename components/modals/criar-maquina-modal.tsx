@@ -30,7 +30,7 @@ type FormData = z.infer<typeof schema>
 interface Props { onClose: () => void; onRefresh: () => void }
 
 export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
-  const { create, saving } = useCreate('maquinas')
+  const { createComAlocacao, saving } = useCreate('maquinas')
   const [colabId, setColabId] = useState('')
   const [colabNome, setColabNome] = useState('')
   const [savingAlocacao, setSavingAlocacao] = useState(false)
@@ -40,7 +40,7 @@ export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
   const { register, handleSubmit } = useForm<FormData>({ resolver: zodResolver(schema) })
 
   async function onSubmit(data: FormData) {
-    const maquina = await create({ ...data, setor_id: setorId, localidade_id: localidadeId })
+    const maquina = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabId ? { colaborador_id: colabId } : null)
     if (!maquina) return
 
     if ((maquina as any).__solicitacaoInventario) {
@@ -77,7 +77,7 @@ export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
     <AnimatedSheetFrame onClose={onClose}>
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Nova Máquina</h2>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
+          <button aria-label="Fechar" type="button" onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">

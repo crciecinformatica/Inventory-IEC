@@ -1202,8 +1202,8 @@ export default function SnowPage() {
                 </div>
               </div>
 
-              <div className="grid gap-2 lg:grid-cols-[minmax(180px,1fr)_220px_minmax(180px,1fr)_auto]">
-                <label className="flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-violet-200 bg-white px-3 text-xs font-medium text-slate-600 transition hover:border-violet-400 dark:border-violet-500/30 dark:bg-slate-950 dark:text-slate-300">
+              <div className="flex flex-wrap gap-2">
+                <label className="flex h-10 min-w-[180px] flex-1 basis-[180px] cursor-pointer items-center gap-2 rounded-md border border-violet-200 bg-white px-3 text-xs font-medium text-slate-600 transition hover:border-violet-400 dark:border-violet-500/30 dark:bg-slate-950 dark:text-slate-300">
                   <Upload className="h-4 w-4 shrink-0 text-violet-500" />
                   <span className="truncate">{devXlsxFile?.name || 'Selecionar arquivo .xlsx'}</span>
                   <input
@@ -1217,19 +1217,19 @@ export default function SnowPage() {
                   value={devOrigemEmail}
                   onChange={event => setDevOrigemEmail(event.target.value)}
                   placeholder="Origem do e-mail"
-                  className="h-10 rounded-md border border-violet-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-400 dark:border-violet-500/30 dark:bg-slate-950 dark:text-slate-100"
+                  className="h-10 min-w-[180px] flex-1 basis-[180px] rounded-md border border-violet-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-400 dark:border-violet-500/30 dark:bg-slate-950 dark:text-slate-100"
                 />
                 <input
                   value={devAssuntoEmail}
                   onChange={event => setDevAssuntoEmail(event.target.value)}
                   placeholder="Assunto opcional"
-                  className="h-10 rounded-md border border-violet-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-400 dark:border-violet-500/30 dark:bg-slate-950 dark:text-slate-100"
+                  className="h-10 min-w-[180px] flex-1 basis-[180px] rounded-md border border-violet-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-400 dark:border-violet-500/30 dark:bg-slate-950 dark:text-slate-100"
                 />
                 <button
                   type="button"
                   onClick={processDevXlsx}
                   disabled={devProcessing || !devXlsxFile}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-violet-600 px-3 text-xs font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-violet-600 px-4 text-xs font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full"
                 >
                   {devProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                   Processar

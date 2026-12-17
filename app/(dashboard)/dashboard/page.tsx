@@ -41,7 +41,9 @@ async function getDashboardData() {
    where: { ativo: true },
   });
 
+ // Setor inativo não entra nas análises (desativar já tira todos os itens dele).
  const setores = await prisma.setores.findMany({
+   where: { ativo: true },
    orderBy: { nome: "asc" },
    include: {
     _count: {

@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import { useState, useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react'
-import { Trash2,
+import { createPortal } from 'react-dom'
+import { ShieldAlert, Trash2,
   LayoutDashboard, Users, Monitor, MonitorCheck, Laptop, Smartphone, Printer,
   Phone, Server, ScrollText, ChevronLeft,
   PanelLeftOpen, LogOut, Menu, X, UserCog, Loader2,
@@ -14,7 +15,8 @@ import { Trash2,
   GitPullRequest,
   FileSpreadsheet,
   CalendarCheck,
-  ClipboardCheck
+  ClipboardCheck,
+  Building2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -63,6 +65,7 @@ const navGroups: NavGroup[] = [
     icon: Users,
     items: [
       { href: '/colaboradores', label: 'Colaboradores', icon: Users },
+      { href: '/setores', label: 'Setores', icon: Building2, adminOnly: true },
       { href: '/usuarios', label: 'Usuários', icon: UserCog, adminOnly: true },
     ],
   },
@@ -111,6 +114,38 @@ function isNavItemActive(pathname: string, href: string) {
   }
 
   return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+/** Escudo ao lado de recursos só de administrador; o aviso aparece ao passar o mouse (ou focar). */
+function SeloAdmin() {
+  const [ponto, setPonto] = useState<{ x: number; y: number } | null>(null)
+  function mostrar(el: HTMLElement) {
+    const r = el.getBoundingClientRect()
+    setPonto({ x: r.right + 8, y: r.top + r.height / 2 })
+  }
+  return (
+    <>
+      <span
+        tabIndex={-1}
+        aria-label="Recurso de administrador"
+        onMouseEnter={e => mostrar(e.currentTarget)}
+        onMouseLeave={() => setPonto(null)}
+        className="ml-auto flex shrink-0 items-center"
+      >
+        <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
+      </span>
+      {ponto && typeof document !== 'undefined' && createPortal(
+        <span
+          role="tooltip"
+          className="crc-pop pointer-events-none fixed z-[100] -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-600 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-100 shadow-lg"
+          style={{ left: ponto.x, top: ponto.y }}
+        >
+          Recurso de administrador
+        </span>,
+        document.body
+      )}
+    </>
+  )
 }
 
 export function Sidebar() {
@@ -269,7 +304,7 @@ export function Sidebar() {
     : 'U'
 
   const renderNavItem = (
-    { href, label, icon: Icon }: NavItem,
+    { href, label, icon: Icon, adminOnly }: NavItem,
     options: { collapsed?: boolean; nested?: boolean } = {}
   ) => {
     const active = isNavItemActive(pathname, href)
@@ -306,6 +341,7 @@ export function Sidebar() {
         {pending && <Loader2 className="w-4 h-4 shrink-0 animate-spin" />}
         {!pending && !nested && <Icon className="w-4 h-4 shrink-0" />}
         {!isCollapsed && <span className="truncate">{label}</span>}
+        {!isCollapsed && adminOnly && <SeloAdmin />}
         {!isCollapsed && href === '/pedidos' && pendingPedidosCount > 0 && (
           <span className="ml-auto min-w-5 rounded-full bg-blue-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
             {pendingPedidosCount > 99 ? '99+' : pendingPedidosCount}
@@ -358,7 +394,8 @@ export function Sidebar() {
                   aria-expanded={isCollapsed ? undefined : expanded}
                   className={cn(
                     'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-all relative',
-                    groupActive || (expanded && !isCollapsed)
+                    // Abrir/fechar não destaca o grupo; só o grupo da página atual fica marcado.
+                    groupActive
                       ? 'bg-slate-800 text-white'
                       : 'text-slate-400 hover:text-white hover:bg-slate-700/60',
                     groupPending && 'cursor-wait',
@@ -389,7 +426,7 @@ export function Sidebar() {
                       <ChevronDown
                         className={cn(
                           'w-4 h-4 shrink-0 text-slate-400 transition-transform',
-                          expanded && 'rotate-180 text-white'
+                          expanded && 'rotate-180'
                         )}
                       />
                     </>
@@ -554,7 +591,7 @@ export function Sidebar() {
             </div>
             <span className="text-sm font-semibold text-white">IEC Inventário</span>
           </div>
-          <button onClick={() => setMobileOpen(false)} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">
+          <button aria-label="Fechar" onClick={() => setMobileOpen(false)} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">
             <X className="w-4 h-4" />
           </button>
         </div>

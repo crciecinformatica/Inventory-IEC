@@ -21,6 +21,7 @@ import { ForumLinkedIndicator, useForumVinculosResumo } from "@/components/forum
 import { RackModal } from "@/components/modals/rack-modal";
 import { CriarRackModal } from "@/components/modals/criar-rack-modal";
 import { SetorSelect } from "@/components/modals/setor-select";
+import { useFiltrosNaUrl } from "@/hooks/use-filtros-na-url";
 import { LocalidadeSelect } from "@/components/modals/localidade-select";
 
 import { Search, Plus } from "lucide-react";
@@ -75,6 +76,9 @@ export default function RacksPage() {
 
   // Listagem e overview via SWR (hooks/use-api-list): revisitar a tela mostra
   // o cache na hora; trocar página/filtro mantém as linhas até a resposta nova.
+  // O link acompanha o filtro de setor/localidade.
+  useFiltrosNaUrl({ setor_id: setorIdFiltro, localidade_id: localidadeIdFiltro })
+
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
@@ -378,8 +382,6 @@ export default function RacksPage() {
     }, 120);
   }
 
-  const inputCls =
-    "px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500";
 
   const filters = (
     <>
@@ -404,7 +406,6 @@ export default function RacksPage() {
           setPage(1);
         }}
         placeholder="Filtrar por setor..."
-        allowCreate={false}
       />
 
       <LocalidadeSelect

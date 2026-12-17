@@ -30,6 +30,7 @@ import {
 import { PageHeader } from '@/components/layout/page-header'
 import { ChecklistNavPills } from '@/components/checklists/checklist-nav-pills'
 import { ChecklistContextOverview, type ChecklistContextMetric } from '@/components/checklists/checklist-context-overview'
+import { rotuloCampo } from '@/lib/rotulo-campo'
 
 type Diff = {
   id: string
@@ -191,7 +192,7 @@ function statusBadge(status: string) {
 }
 
 function fieldLabel(field: string) {
-  return fieldLabels[field] ?? field.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+  return fieldLabels[field] ?? rotuloCampo(field)
 }
 
 function parseMaybeJson(value: unknown): unknown {
