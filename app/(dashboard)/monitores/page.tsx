@@ -1,5 +1,6 @@
 'use client'
 
+import { localidadeCombina } from '@/lib/localidade-filtro'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -582,7 +583,7 @@ export default function MonitoresPage() {
       free: { label: 'Monitores livres', predicate: item => !isAllocated(item) },
       location: {
         label: filter.label ?? 'Unidade selecionada',
-        predicate: item => filter.value === '__sem_localidade__' ? !item.localidade_id : item.localidade_id === filter.value,
+        predicate: item => localidadeCombina(item.localidade_id, filter.value),
       },
       sector: {
         label: `Setor: ${filter.value ?? 'Sem setor'}`,

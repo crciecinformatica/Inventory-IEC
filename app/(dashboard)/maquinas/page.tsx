@@ -1,4 +1,5 @@
 'use client'
+import { localidadeCombina } from '@/lib/localidade-filtro'
 import { usePermission } from '@/hooks/use-permission'
 
 import { useState, useEffect, useMemo } from 'react'
@@ -205,7 +206,7 @@ export default function MaquinasPage() {
       'machine-backup': { label: 'Máquinas backup', predicate: isBackupMachine },
       location: {
         label: filter.label ?? 'Unidade selecionada',
-        predicate: (item) => filter.value === '__sem_localidade__' ? !item.localidade_id : item.localidade_id === filter.value,
+        predicate: (item) => localidadeCombina(item.localidade_id, filter.value),
       },
       sector: {
         label: `Setor: ${filter.value ?? 'Sem setor'}`,
