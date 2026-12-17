@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions, requireAdmin } from '@/lib/auth'
+import { aplicarMovimento, planejarLiberacoes, planejarMovimento, validarNovas, registroDoMovimento, selecaoVazia, validarSelecao } from '@/lib/setores-membros'
 import { prisma, prismaComExcluidos } from '@/lib/prisma'
 import { registrarAuditoria, getAuditSession, descricaoDiff } from '@/lib/audit'
 import { contarVinculosDoSetor, desvincularItensDoSetor, resumoDoLote, type DesvinculoEmLote } from '@/lib/setores'
@@ -73,7 +74,9 @@ export async function PUT(request: Request, { params }: Props) {
 
     const { id } = await params
     const usuario = await getAuditSession()
-    const { nome, descricao, ativo } = await request.json()
+    const { nome, descricao, ativo, membros, levar_vinculados, novas_alocacoes } = await request.json()
+    const selecao = validarSelecao(membros)
+    const novas = validarNovas(novas_alocacoes)
 
     const anterior = await prisma.setores.findUnique({ where: { id } })
     if (!anterior) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
@@ -85,15 +88,27 @@ export async function PUT(request: Request, { params }: Props) {
 
     const desativando = anterior.ativo && ativo === false
     if (!desativando) {
+      const plano = selecaoVazia(selecao) ? [] : await planejarMovimento(selecao, { levarVinculados: levar_vinculados !== false })
+      const liberacoes = plano.length ? await planejarLiberacoes(plano, id) : []
       const item = await prisma.setores.update({ where: { id }, data })
-      await registrarAuditoria({
-        tabela: 'setores', registro_id: id, acao: 'UPDATE',
-        descricao: descricaoDiff(anterior, data),
-        dados_anteriores: anterior,
-        dados_novos: data,
-        ...usuario,
-      })
-      return NextResponse.json(item)
+      if (Object.keys(data).length) {
+        await registrarAuditoria({
+          tabela: 'setores', registro_id: id, acao: 'UPDATE',
+          descricao: descricaoDiff(anterior, data),
+          dados_anteriores: anterior,
+          dados_novos: data,
+          ...usuario,
+        })
+      }
+      let movidos = 0
+      if (plano.length || novas.length) {
+        movidos = await prismaComExcluidos.$transaction(async tx => {
+          const movimento = await aplicarMovimento(tx, id, plano, liberacoes, novas)
+          if (movimento.movidos.length || movimento.novas.length || movimento.liberadas.length) await tx.audit_log.create({ data: registroDoMovimento(item, movimento, usuario) })
+          return movimento.movidos.length
+        })
+      }
+      return NextResponse.json({ ...item, movidos })
     }
 
     // Desativação: o "ativo" entra no registro do lote; o resto (nome etc.), se mudou, vira uma edição normal.
@@ -122,6 +137,7 @@ export async function PUT(request: Request, { params }: Props) {
     return NextResponse.json({ ...item, desvinculados: lote.total })
   } catch (err) {
     console.error('[PUT /api/setores/[id]]', err)
+    if (err instanceof Error && /^(Colaborador já possui|Seleção grande)/.test(err.message)) return NextResponse.json({ error: err.message }, { status: 400 })
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
 }

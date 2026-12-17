@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { ColaboradorSelect } from '@/components/modals/colaborador-select'
+import { ColaboradoresMultiSelect, type ColaboradorEscolhido } from '@/components/modals/colaboradores-multi-select'
 import { SetorSelect } from '@/components/modals/setor-select'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { useCreate } from '@/hooks/use-create'
@@ -27,8 +27,7 @@ interface Props { onClose: () => void; onRefresh: () => void }
 
 export function CriarRamalModal({ onClose, onRefresh }: Props) {
   const { createComAlocacao, saving } = useCreate('ramais')
-  const [colabId, setColabId] = useState('')
-  const [colabNome, setColabNome] = useState('')
+  const [colabs, setColabs] = useState<ColaboradorEscolhido[]>([])
   const [setorId, setSetorId] = useState<string | null>(null)
   const [localidadeId, setLocalidadeId] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState(false)
@@ -40,7 +39,7 @@ export function CriarRamalModal({ onClose, onRefresh }: Props) {
   })
 
   async function onSubmit(data: FormData) {
-    const ramal = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabId ? { colaborador_id: colabId, whatsapp } : null)
+    const ramal = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabs.length ? { colaboradores_ids: colabs.map(c => c.id), whatsapp } : null)
     if (!ramal) return
     if ((ramal as any).__solicitacaoInventario) {
       onRefresh()
@@ -48,21 +47,24 @@ export function CriarRamalModal({ onClose, onRefresh }: Props) {
       return
     }
 
-    if (colabId) {
+    if (colabs.length) {
       setSavingAlocacao(true)
-      try {
-        const res = await fetch('/api/alocacoes/ramais', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ramal_id: ramal.id, colaborador_id: colabId, whatsapp }),
-        })
-        if (!res.ok) throw new Error()
-        toast.success('Ramal criado e alocado com sucesso!')
-      } catch {
-        toast.warning('Ramal criado, mas erro ao alocar colaborador.')
-      } finally {
-        setSavingAlocacao(false)
+      let falhas = 0
+      for (const colab of colabs) {
+        try {
+          const res = await fetch('/api/alocacoes/ramais', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ramal_id: ramal.id, colaborador_id: colab.id, whatsapp }),
+          })
+          if (!res.ok) throw new Error()
+        } catch {
+          falhas += 1
+        }
       }
+      setSavingAlocacao(false)
+      if (falhas === 0) toast.success(`Ramal criado e alocado a ${colabs.length} colaborador${colabs.length === 1 ? '' : 'es'}!`)
+      else toast.warning(`Ramal criado, mas ${falhas} alocaç${falhas === 1 ? 'ão' : 'ões'} não ${falhas === 1 ? 'foi feita' : 'foram feitas'}.`)
     }
 
     onRefresh()
@@ -122,14 +124,9 @@ export function CriarRamalModal({ onClose, onRefresh }: Props) {
               </div>
 
               <div className="col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <label className={`${lbl} mb-1`}>Alocar a colaborador (opcional)</label>
-                <ColaboradorSelect
-                  value={colabId}
-                  onChange={(id, nome) => { setColabId(id); setColabNome(nome) }}
-                  onClear={() => { setColabId(''); setColabNome('') }}
-                  selectedNome={colabNome}
-                />
-                {colabId && (
+                <label className={`${lbl} mb-1`}>Alocar a colaboradores (opcional)</label>
+                <ColaboradoresMultiSelect value={colabs} onChange={setColabs} />
+                {colabs.length > 0 && (
                   <label className="flex items-center gap-2 cursor-pointer mt-2">
                     <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)}
                       className="w-4 h-4 rounded border-slate-300 text-blue-600" />

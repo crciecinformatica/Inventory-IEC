@@ -26,10 +26,10 @@ export function useCreate(entity: string, onSuccess?: () => void) {
   const perfil = useSolicitacaoInventarioPerfil()
 
   /**
-   * `alocacaoInicial`: colaborador escolhido no formulário de criação. Admin cria e aloca na hora (o modal chama a API de
+   * `alocacaoInicial`: colaboradores escolhidos no formulário de criação (um ou vários). Admin cria e aloca na hora (o modal chama a API de
    * alocação); para quem pede, vai dentro do mesmo pedido e é aplicado quando o pedido é aprovado.
    */
-  async function criar(data: Record<string, any>, alocacaoInicial?: { colaborador_id: string; whatsapp?: boolean } | null) {
+  async function criar(data: Record<string, any>, alocacaoInicial?: { colaboradores_ids: string[]; whatsapp?: boolean } | null) {
     setSaving(true)
     try {
       if (perfil === 'viewer' && REQUESTABLE_ENTITIES.has(entity)) {
@@ -42,8 +42,8 @@ export function useCreate(entity: string, onSuccess?: () => void) {
           body: JSON.stringify(withPedidoMaloteContext({
             tipo_recurso: entity,
             acao: entity.startsWith('alocacoes_') ? 'ALLOCATE' : 'CREATE',
-            dados_propostos: alocacaoInicial?.colaborador_id
-              ? { ...data, alocar_colaborador_id: alocacaoInicial.colaborador_id, ...(alocacaoInicial.whatsapp !== undefined ? { alocar_whatsapp: alocacaoInicial.whatsapp } : {}) }
+            dados_propostos: alocacaoInicial?.colaboradores_ids?.length
+              ? { ...data, alocar_colaboradores_ids: alocacaoInicial.colaboradores_ids, ...(alocacaoInicial.whatsapp !== undefined ? { alocar_whatsapp: alocacaoInicial.whatsapp } : {}) }
               : data,
             comentario: solicitacao.comentario,
           })),

@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { ColaboradorSelect } from '@/components/modals/colaborador-select'
+import { ColaboradoresMultiSelect, type ColaboradorEscolhido } from '@/components/modals/colaboradores-multi-select'
 import { SetorSelect } from '@/components/modals/setor-select'
 import { LocalidadeSelect } from '@/components/modals/localidade-select'
 import { useCreate } from '@/hooks/use-create'
@@ -31,8 +31,7 @@ interface Props { onClose: () => void; onRefresh: () => void }
 
 export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
   const { createComAlocacao, saving } = useCreate('maquinas')
-  const [colabId, setColabId] = useState('')
-  const [colabNome, setColabNome] = useState('')
+  const [colabs, setColabs] = useState<ColaboradorEscolhido[]>([])
   const [savingAlocacao, setSavingAlocacao] = useState(false)
   const [setorId, setSetorId] = useState<string | null>(null)
   const [localidadeId, setLocalidadeId] = useState<string | null>(null)
@@ -40,7 +39,7 @@ export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
   const { register, handleSubmit } = useForm<FormData>({ resolver: zodResolver(schema) })
 
   async function onSubmit(data: FormData) {
-    const maquina = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabId ? { colaborador_id: colabId } : null)
+    const maquina = await createComAlocacao({ ...data, setor_id: setorId, localidade_id: localidadeId }, colabs.length ? { colaboradores_ids: colabs.map(c => c.id) } : null)
     if (!maquina) return
 
     if ((maquina as any).__solicitacaoInventario) {
@@ -49,21 +48,24 @@ export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
       return
     }
 
-    if (colabId) {
+    if (colabs.length) {
       setSavingAlocacao(true)
-      try {
-        const res = await fetch('/api/alocacoes/maquinas', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ maquina_id: maquina.id, colaborador_id: colabId }),
-        })
-        if (!res.ok) throw new Error()
-        toast.success('Máquina criada e alocada com sucesso!')
-      } catch {
-        toast.warning('Máquina criada, mas erro ao alocar colaborador.')
-      } finally {
-        setSavingAlocacao(false)
+      let falhas = 0
+      for (const colab of colabs) {
+        try {
+          const res = await fetch('/api/alocacoes/maquinas', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ maquina_id: maquina.id, colaborador_id: colab.id }),
+          })
+          if (!res.ok) throw new Error()
+        } catch {
+          falhas += 1
+        }
       }
+      setSavingAlocacao(false)
+      if (falhas === 0) toast.success(`Máquina criada e alocada a ${colabs.length} colaborador${colabs.length === 1 ? '' : 'es'}!`)
+      else toast.warning(`Máquina criada, mas ${falhas} alocaç${falhas === 1 ? 'ão' : 'ões'} não ${falhas === 1 ? 'foi feita' : 'foram feitas'}.`)
     }
 
     onRefresh()
@@ -118,13 +120,8 @@ export function CriarMaquinaModal({ onClose, onRefresh }: Props) {
 
               {/* Alocação opcional */}
               <div className="col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label className={`${lbl} mb-2`}>Alocar a colaborador (opcional)</label>
-                <ColaboradorSelect
-                  value={colabId}
-                  onChange={(id, nome) => { setColabId(id); setColabNome(nome) }}
-                  onClear={() => { setColabId(''); setColabNome('') }}
-                  selectedNome={colabNome}
-                />
+                <label className={`${lbl} mb-2`}>Alocar a colaboradores (opcional)</label>
+                <ColaboradoresMultiSelect value={colabs} onChange={setColabs} />
               </div>
             </div>
           </form>

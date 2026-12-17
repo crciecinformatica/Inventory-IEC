@@ -10,6 +10,7 @@ import {
   Search, Plus, Pencil, Trash2, Loader2, MapPin, History, ChevronLeft, ChevronRight,
   Users, Monitor, Laptop, Smartphone, Printer, Phone, Server,
 } from 'lucide-react'
+import { SetorMembros, type MembroEscolhido, type NovaAlocacaoEscolhida } from '@/components/setores/setor-membros'
 import { SetorAuditoria } from '@/components/setores/setor-auditoria'
 import { SetorAcaoDialog, type VinculosSetor } from '@/components/setores/setor-acao-dialog'
 import { toast } from 'sonner'
@@ -150,6 +151,9 @@ export default function SetoresPage() {
   const [editing, setEditing]     = useState<Setor | null>(null)
   const [formNome, setFormNome]   = useState('')
   const [formDesc, setFormDesc]   = useState('')
+  const [formMembros, setFormMembros] = useState<MembroEscolhido[]>([])
+  const [levarVinculados, setLevarVinculados] = useState(true)
+  const [novasAlocacoes, setNovasAlocacoes] = useState<NovaAlocacaoEscolhida[]>([])
   const [saving, setSaving]       = useState(false)
 
   // Desativar / excluir: confirmação mostra o que será desvinculado
@@ -171,11 +175,11 @@ export default function SetoresPage() {
   function refresh() { void mutate() }
 
   function openCreate() {
-    setEditing(null); setFormNome(''); setFormDesc(''); setShowForm(true)
+    setEditing(null); setFormNome(''); setFormDesc(''); setFormMembros([]); setLevarVinculados(true); setNovasAlocacoes([]); setShowForm(true)
   }
 
   function openEdit(s: Setor) {
-    setEditing(s); setFormNome(s.nome); setFormDesc(s.descricao || ''); setShowForm(true)
+    setEditing(s); setFormNome(s.nome); setFormDesc(s.descricao || ''); setFormMembros([]); setLevarVinculados(true); setNovasAlocacoes([]); setShowForm(true)
   }
 
   async function abrirConfirmacao(setor: Setor) {
@@ -190,23 +194,27 @@ export default function SetoresPage() {
     }
   }
 
-  async function salvar(setor: Setor | null, corpo: { nome: string; descricao: string | null }) {
+  async function salvar(setor: Setor | null, corpo: { nome: string; descricao: string | null; membros?: Record<string, string[]>; levar_vinculados?: boolean; novas_alocacoes?: Array<{ colaborador_id: string; tipo: string; item_id: string }> }) {
     const res = await fetch(setor ? `/api/setores/${setor.id}` : '/api/setores', {
       method: setor ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(corpo),
     })
     if (res.status === 409) throw new Error('Setor já cadastrado.')
+    if (res.status === 400) throw new Error((await res.json().catch(() => ({}))).error || 'Dados inválidos.')
     if (!res.ok) throw new Error('Erro ao salvar.')
-    return res.json() as Promise<{ desvinculados?: number }>
+    return res.json() as Promise<{ desvinculados?: number; movidos?: number }>
   }
 
   async function handleSave() {
     if (!formNome.trim()) { toast.error('Nome é obrigatório'); return }
     setSaving(true)
     try {
-      await salvar(editing, { nome: formNome.trim(), descricao: formDesc || null })
-      toast.success(editing ? 'Setor atualizado!' : 'Setor criado!')
+      const membros: Record<string, string[]> = {}
+      for (const m of formMembros) (membros[m.tipo] ??= []).push(m.id)
+      const salvo = await salvar(editing, { nome: formNome.trim(), descricao: formDesc || null, membros, levar_vinculados: levarVinculados, novas_alocacoes: novasAlocacoes.map(({ colaborador_id, tipo, item_id }) => ({ colaborador_id, tipo, item_id })) })
+      const movidos = (salvo as { movidos?: number }).movidos ?? 0
+      toast.success(`${editing ? 'Setor atualizado!' : 'Setor criado!'}${movidos ? ` ${movidos} registro${movidos === 1 ? '' : 's'} no setor.` : ''}`)
       setShowForm(false)
       refresh()
     } catch (err) {
@@ -314,7 +322,7 @@ export default function SetoresPage() {
                 <span className="text-lg leading-none">×</span>
               </button>
             </div>
-            <div className="flex-1 p-5 space-y-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
               <div>
                 <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Nome *</label>
                 <input value={formNome} onChange={e => setFormNome(e.target.value)}
@@ -326,6 +334,11 @@ export default function SetoresPage() {
                 <textarea value={formDesc} onChange={e => setFormDesc(e.target.value)} rows={3}
                   className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Descrição opcional..." />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Colaboradores e itens do setor</label>
+                <SetorMembros value={formMembros} onChange={setFormMembros} setorId={editing?.id ?? null} levarVinculados={levarVinculados} onLevarVinculadosChange={setLevarVinculados} novas={novasAlocacoes} onNovasChange={setNovasAlocacoes} />
+                <p className="mt-1.5 text-xs text-slate-400">O que estiver em outro setor muda para este, junto com os itens e colaboradores ligados por alocação.</p>
               </div>
             </div>
             <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex gap-2">

@@ -163,6 +163,7 @@ const FIELD_LABELS: Record<string, string> = {
   localidade_id: 'Localidade',
   colaborador_id: 'Colaborador',
   alocar_colaborador_id: 'Alocar ao colaborador',
+  alocar_colaboradores_ids: 'Alocar aos colaboradores',
   alocar_whatsapp: 'WhatsApp no ramal',
   maquina_id: 'Máquina',
   notebook_id: 'Notebook',
@@ -204,6 +205,7 @@ const DISPLAY_ONLY_KEYS = new Set([
   'localidade_nome',
   'colaborador_nome',
   'alocar_colaborador_nome',
+  'alocar_colaboradores_nomes',
   'maquina_label',
   'notebook_label',
   'aparelho_label',
@@ -311,6 +313,9 @@ function formatValue(value: unknown, key: string, source: JsonRecord) {
     if (value < 1024) return `${value} B`
     if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
     return `${(value / (1024 * 1024)).toFixed(1)} MB`
+  }
+  if (key === 'alocar_colaboradores_ids' && Array.isArray(source.alocar_colaboradores_nomes)) {
+    return (source.alocar_colaboradores_nomes as unknown[]).map(String).join(', ')
   }
   if (key.endsWith('_id')) {
     const label = relationLabel(source, key)
@@ -443,7 +448,8 @@ function diffRows(pedido: Pedido): DiffRow[] {
 
   // O colaborador a alocar vem primeiro: é o que a pessoa quer conferir antes de aprovar.
   const chaves = reviewKeys(pedido)
-  const ordenadas = [...chaves.filter(k => k === 'alocar_colaborador_id'), ...chaves.filter(k => k !== 'alocar_colaborador_id')]
+  const ehAlocacaoInicial = (k: string) => k === 'alocar_colaborador_id' || k === 'alocar_colaboradores_ids'
+  const ordenadas = [...chaves.filter(ehAlocacaoInicial), ...chaves.filter(k => !ehAlocacaoInicial(k))]
 
   return ordenadas.map(key => {
     let after = next[key]

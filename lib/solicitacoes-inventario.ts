@@ -140,7 +140,9 @@ export function getResourceDelegate(tipoRecurso: string) {
 }
 
 /** Pedido de criação que já traz o colaborador a alocar (campos `alocar_*`): não são colunas do item. */
-const ALOCACAO_INICIAL_CHAVES = ['alocar_colaborador_id', 'alocar_colaborador_nome', 'alocar_whatsapp'] as const
+const ALOCACAO_INICIAL_CHAVES = [
+  'alocar_colaborador_id', 'alocar_colaborador_nome', 'alocar_colaboradores_ids', 'alocar_colaboradores_nomes', 'alocar_whatsapp',
+] as const
 
 const ALOCACAO_INICIAL_TABELA: Record<string, { tabela: string; chave: string; rotulo: string } | undefined> = {
   maquinas: { tabela: 'alocacoes_maquinas', chave: 'maquina_id', rotulo: 'Máquina' },
@@ -151,10 +153,13 @@ const ALOCACAO_INICIAL_TABELA: Record<string, { tabela: string; chave: string; r
 
 function separarAlocacaoInicial(dados: Record<string, unknown>) {
   const itens = { ...dados }
-  const colaboradorId = typeof itens.alocar_colaborador_id === 'string' && itens.alocar_colaborador_id ? itens.alocar_colaborador_id : null
+  // Aceita a lista nova (`alocar_colaboradores_ids`) e o campo único antigo (`alocar_colaborador_id`) de pedidos já abertos.
+  const lista = Array.isArray(itens.alocar_colaboradores_ids) ? itens.alocar_colaboradores_ids : []
+  const unico = typeof itens.alocar_colaborador_id === 'string' ? [itens.alocar_colaborador_id] : []
+  const colaboradoresIds = [...new Set([...unico, ...lista].filter((id): id is string => typeof id === 'string' && id.length > 0))]
   const whatsapp = itens.alocar_whatsapp === true
   for (const chave of ALOCACAO_INICIAL_CHAVES) delete itens[chave]
-  return { itens, colaboradorId, whatsapp }
+  return { itens, colaboradoresIds, whatsapp }
 }
 
 export function cleanInventarioPayload(payload: unknown) {
@@ -245,6 +250,9 @@ export async function enriquecerPayloadInventario(tipoRecurso: string, payload: 
     findLabel('localidades', enriched.localidade_id, ['nome']).then(label => { if (label) enriched.localidade_nome = label }),
     findLabel('colaboradores', enriched.colaborador_id, ['nome', 'codigo']).then(label => { if (label) enriched.colaborador_nome = label }),
     findLabel('colaboradores', enriched.alocar_colaborador_id, ['nome', 'codigo']).then(label => { if (label) enriched.alocar_colaborador_nome = label }),
+    Promise.all(
+      (Array.isArray(enriched.alocar_colaboradores_ids) ? enriched.alocar_colaboradores_ids : []).map(id => findLabel('colaboradores', id, ['nome', 'codigo'])),
+    ).then(labels => { if (labels.length) enriched.alocar_colaboradores_nomes = labels.map((l, i) => l ?? `Colaborador ${i + 1}`) }),
     findLabel('maquinas', enriched.maquina_id, ['endereco_ip', 'nome_host', 'identificador', 'modelo']).then(label => { if (label) enriched.maquina_label = label }),
     findLabel('notebooks', enriched.notebook_id, ['numero_patrimonio', 'modelo', 'fabricante']).then(label => { if (label) enriched.notebook_label = label }),
     findLabel('aparelhos', enriched.aparelho_id, ['modelo', 'endereco_ip', 'endereco_mac']).then(label => { if (label) enriched.aparelho_label = label }),
@@ -813,7 +821,7 @@ export async function aplicarSolicitacaoInventario(
   const acao = solicitacao.acao as SolicitacaoInventarioAcao
   const dadosComAlocacao = normalizeInventarioWritePayload(tipoRecurso, cleanInventarioPayload(solicitacao.dados_propostos))
   // Em pedido de criação, o colaborador escolhido no formulário não é coluna do item: vira a alocação logo após criar.
-  const { itens: dadosPropostos, colaboradorId: alocarColaboradorId, whatsapp: alocarWhatsapp } = separarAlocacaoInicial(dadosComAlocacao)
+  const { itens: dadosPropostos, colaboradoresIds: alocarColaboradoresIds, whatsapp: alocarWhatsapp } = separarAlocacaoInicial(dadosComAlocacao)
   const recursoId = solicitacao.recurso_id
   let anterior = recursoId ? await buscarSnapshotInventario(tipoRecurso, recursoId) : null
   let resultado: Record<string, unknown> | null = null
@@ -888,13 +896,17 @@ export async function aplicarSolicitacaoInventario(
         const maquinaId = typeof dadosPropostos.maquina_id === 'string' ? dadosPropostos.maquina_id : null
         await validarColaboradorSemOutraMaquinaAtiva({ colaboradorId, maquinaId })
       }
-      if (acao === 'CREATE' && alocarColaboradorId && ALOCACAO_INICIAL_TABELA[tipoRecurso]?.tabela === 'alocacoes_maquinas') {
+      if (acao === 'CREATE' && alocarColaboradoresIds.length && ALOCACAO_INICIAL_TABELA[tipoRecurso]?.tabela === 'alocacoes_maquinas') {
         // Falha antes de criar a máquina (nada fica pela metade).
-        await validarColaboradorSemOutraMaquinaAtiva({ colaboradorId: alocarColaboradorId, maquinaId: null })
+        for (const colaboradorId of alocarColaboradoresIds) {
+          await validarColaboradorSemOutraMaquinaAtiva({ colaboradorId, maquinaId: null })
+        }
       }
       resultado = await delegate.create({ data: dadosPropostos })
-      if (acao === 'CREATE' && alocarColaboradorId && resultado?.id) {
-        await alocarColaboradorNoItemCriado(tipoRecurso, String(resultado.id), alocarColaboradorId, alocarWhatsapp, autoria)
+      if (acao === 'CREATE' && resultado?.id) {
+        for (const colaboradorId of alocarColaboradoresIds) {
+          await alocarColaboradorNoItemCriado(tipoRecurso, String(resultado.id), colaboradorId, alocarWhatsapp, autoria)
+        }
       }
     }
     auditAction = recurso.alocacao || acao === 'ALLOCATE' ? 'ALOCAR' : 'CREATE'
