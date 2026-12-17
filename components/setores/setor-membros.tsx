@@ -136,7 +136,7 @@ export function SetorMembros({ value, onChange, setorId, levarVinculados, onLeva
       {value.length > 0 && (
         <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
           <input type="checkbox" checked={levarVinculados} onChange={e => onLevarVinculadosChange(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
-          <span>Levar também o que está alocado a eles (máquinas, notebooks, aparelhos, ramais) e quem usa os itens escolhidos.</span>
+          <span>Levar também os equipamentos alocados aos colaboradores escolhidos (máquinas, notebooks, aparelhos, ramais).</span>
         </label>
       )}
       {value.some(v => v.tipo === 'colaboradores') && (

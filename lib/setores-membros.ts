@@ -97,8 +97,9 @@ export function selecaoVazia(selecao: SelecaoMembros) {
 }
 
 /**
- * Monta a lista final do que vai para o setor: o que foi escolhido e, a menos que `levarVinculados` seja false, tudo o que
- * está ligado por alocação ativa (colaborador ↔ máquina/notebook/aparelho/ramal), seguindo a cadeia até acabar. Não grava nada.
+ * Monta a lista final do que vai para o setor: o que foi escolhido e, a menos que `levarVinculados` seja false, os
+ * equipamentos com alocação ativa de cada colaborador escolhido (máquina/notebook/aparelho/ramal) — só esse passo, sem seguir
+ * de um equipamento para os outros usuários dele. Não grava nada.
  */
 export async function planejarMovimento(selecao: SelecaoMembros, opcoes: { levarVinculados?: boolean } = {}): Promise<MembroPlanejado[]> {
   const levarVinculados = opcoes.levarVinculados !== false
@@ -125,12 +126,8 @@ export async function planejarMovimento(selecao: SelecaoMembros, opcoes: { levar
         const linhas = await delegar(prisma, a.tabela).findMany({ where: { colaborador_id: id, ativo: true }, select: { [a.chave]: true } })
         for (const linha of linhas) adicionar(a.tipo, linha[a.chave] as string | null)
       }
-    } else {
-      const a = ALOCACOES.find(x => x.tipo === tipo)
-      if (!a) continue
-      const linhas = await delegar(prisma, a.tabela).findMany({ where: { [a.chave]: id, ativo: true }, select: { colaborador_id: true } })
-      for (const linha of linhas) adicionar('colaboradores', linha.colaborador_id as string | null)
     }
+    // De um item não se segue para os outros usuários dele: "vinculado" é só o equipamento do colaborador.
   }
 
   const setores = new Map((await prisma.setores.findMany({ select: { id: true, nome: true } })).map(s => [s.id, s.nome]))
