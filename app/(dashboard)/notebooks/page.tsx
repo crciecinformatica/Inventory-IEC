@@ -1,5 +1,6 @@
 "use client";
 
+import { localidadeCombina } from '@/lib/localidade-filtro'
 import { usePermission } from "@/hooks/use-permission";
 
 import { useState, useEffect, useMemo } from "react";
@@ -311,9 +312,7 @@ export default function NotebooksPage() {
           filter.label ?? "Unidade selecionada",
 
         predicate: (item) =>
-          filter.value === "__sem_localidade__"
-            ? !item.localidade_id
-            : item.localidade_id === filter.value,
+          localidadeCombina(item.localidade_id, filter.value),
       },
 
       sector: {

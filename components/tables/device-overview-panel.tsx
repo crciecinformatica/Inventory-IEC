@@ -1,5 +1,6 @@
 'use client'
 
+import { localidadeCombina } from '@/lib/localidade-filtro'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -304,10 +305,9 @@ function buildLocationScopes<T extends { localidade_id?: string | null; localida
   return Array.from(map.values()).sort((a, b) => b.total - a.total || String(a.label ?? '').localeCompare(String(b.label ?? '')))
 }
 
-function filterByLocation<T extends { localidade_id?: string | null }>(items: T[], locationId: string | null) {
-  if (!locationId) return items
-  if (locationId === '__sem_localidade__') return items.filter(item => !item.localidade_id)
-  return items.filter(item => item.localidade_id === locationId)
+function filterByLocation<T extends { localidade_id?: string | null }>(items: T[], locationIds: string[]) {
+  if (locationIds.length === 0) return items
+  return items.filter(item => localidadeCombina(item.localidade_id, locationIds.join(',')))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -704,11 +704,11 @@ function OverviewShell({
 
 function LocationScopeAccordion({
   locations,
-  selectedLocationId,
+  selectedLocationIds,
   onSelect,
 }: {
   locations: Array<{ id: string; label: string; total: number }>
-  selectedLocationId: string | null
+  selectedLocationIds: string[]
   onSelect: (location: { id: string; label: string } | null) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -718,7 +718,14 @@ function LocationScopeAccordion({
     total: Number.isFinite(location.total) ? location.total : 0,
     color: getLocationColor(index),
   }))
-  const selectedLocation = safeLocations.find(location => location.id === selectedLocationId)
+  const selectedLocations = safeLocations.filter(location => selectedLocationIds.includes(location.id))
+  const selectedLocation = selectedLocations[0]
+  const hasSelection = selectedLocationIds.length > 0
+  const selectedLabel = selectedLocations.length === 0
+    ? 'Todas'
+    : selectedLocations.length <= 2
+      ? selectedLocations.map(location => location.label).join(' + ')
+      : `${selectedLocations.length} unidades`
   const allLocationsTotal = safeLocations.reduce((sum, location) => sum + location.total, 0)
 
   return (
@@ -735,7 +742,7 @@ function LocationScopeAccordion({
             style={{ backgroundColor: selectedLocation?.color ?? '#64748b' }}
           />
           <span className="truncate text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
-            Unidade: {selectedLocation?.label ?? 'Todas'}
+            {selectedLocations.length > 1 ? 'Unidades' : 'Unidade'}: {selectedLabel}
           </span>
         </span>
         <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-slate-400 transition', open && 'rotate-180')} />
@@ -755,13 +762,13 @@ function LocationScopeAccordion({
             onClick={() => onSelect(null)}
             className={cn(
               'relative rounded-md border border-l-4 px-3 py-2 text-left text-xs transition-[background-color,border-color,color] duration-200 ease-out focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
-              !selectedLocationId
+              !hasSelection
                 ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300'
                 : 'border-transparent bg-white text-slate-600 hover:bg-blue-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-blue-950/20'
             )}
             style={{ borderLeftColor: '#64748b' }}
           >
-            {!selectedLocationId && (
+            {!hasSelection && (
               <X aria-hidden className="crc-pop pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-blue-500 dark:text-blue-400" strokeWidth={2.75} />
             )}
             <span className="flex items-center gap-2 font-semibold">
@@ -777,13 +784,13 @@ function LocationScopeAccordion({
               onClick={() => onSelect(location)}
               className={cn(
                 'relative rounded-md border border-l-4 px-3 py-2 text-left text-xs transition-[background-color,border-color,color] duration-200 ease-out focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
-                selectedLocationId === location.id
+                selectedLocationIds.includes(location.id)
                   ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300'
                   : 'border-transparent bg-white text-slate-600 hover:bg-blue-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-blue-950/20'
               )}
               style={{ borderLeftColor: location.color }}
             >
-              {selectedLocationId === location.id && (
+              {selectedLocationIds.includes(location.id) && (
                 <X aria-hidden className="crc-pop pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-blue-500 dark:text-blue-400" strokeWidth={2.75} />
               )}
               <span className="flex min-w-0 items-center gap-2 font-semibold">
@@ -813,15 +820,15 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
   onFilter,
   exportConfig,
 }: DeviceOverviewPanelProps<T>) {
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
-  const locations = buildLocationScopes(items)
-  const scopedItems = filterByLocation(items, selectedLocationId)
+  const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([])
+  const locations = buildLocationScopes(facetSource(facetItems, items, activeFilters, () => true))
+  const scopedItems = filterByLocation(items, selectedLocationIds)
   const isNotebookOverview = title.toLowerCase() === 'notebooks'
   const isPhoneOverview = title.toLowerCase() === 'aparelhos'
   const isExtensionOverview = title.toLowerCase() === 'ramais'
   const isMachineOverview = title.toLowerCase() === 'máquinas'
   const analyzedTotal = scopedItems.length
-  const displayedTotal = selectedLocationId ? analyzedTotal : total || analyzedTotal
+  const displayedTotal = selectedLocationIds.length > 0 ? analyzedTotal : total || analyzedTotal
   const allocated = scopedItems.filter(isOccupied).length
   const allocationOnly = scopedItems.filter(isAllocated).length
   const borrowed = scopedItems.filter(isBorrowed).length
@@ -830,7 +837,7 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
   const occupancy = pct(allocated, analyzedTotal)
 
   // Setores e "livres" são facetas da rosca: ignoram os próprios filtros.
-  const sectorBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['sector', 'free', 'allocated', 'notebook-occupied']), selectedLocationId)
+  const sectorBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['sector', 'free', 'allocated', 'notebook-occupied']), selectedLocationIds)
   const sectors = Array.from(
     sectorBase.reduce((map, item) => {
       const setor = getSetor(item)
@@ -856,7 +863,7 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
   const sectorSlots = donutSlots(sectorDonutItems)
   const activeFilterKeys = new Set(activeFilters.map(getOverviewFilterKey))
   // Pontos de atenção são facetas: clicar num deles não muda os números/% dos cards.
-  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationId)
+  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationIds)
   const attentionTotal = attentionBase.length
   const missingData = attentionBase.filter(
     isNotebookOverview
@@ -889,8 +896,18 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
     ...(attention && serverAttention.length === 0 ? [{ label: 'Sem inconsistências', value: '0', detail: 'nenhum conflito entre registros encontrado', tone: 'success' as const }] : []),
   ]
   function applyLocationScope(location: { id: string; label: string } | null) {
-    setSelectedLocationId(location?.id ?? null)
-    onFilter?.({ kind: 'location', value: location?.id, label: location ? `Unidade: ${location.label}` : 'Todas as unidades' })
+    const next = !location
+      ? []
+      : selectedLocationIds.includes(location.id)
+        ? selectedLocationIds.filter(id => id !== location.id)
+        : [...selectedLocationIds, location.id]
+    setSelectedLocationIds(next)
+    const nomes = next.map(id => locations.find(l => l.id === id)?.label ?? 'Sem localidade')
+    onFilter?.({
+      kind: 'location',
+      value: next.length ? next.join(',') : undefined,
+      label: next.length ? `Unidade: ${nomes.join(' + ')}` : 'Todas as unidades',
+    })
   }
 
   const latestScopedRevision = scopedItems
@@ -932,7 +949,7 @@ export function DeviceOverviewPanel<T extends DeviceOverviewItem>({
       >
         <LocationScopeAccordion
           locations={locations}
-          selectedLocationId={selectedLocationId}
+          selectedLocationIds={selectedLocationIds}
           onSelect={applyLocationScope}
         />
         <div className={cn('grid grid-cols-2 gap-2', (isNotebookOverview || isMachineOverview) ? 'md:grid-cols-3 xl:grid-cols-6' : 'md:grid-cols-5')}>
@@ -1041,11 +1058,11 @@ export function ImpressoraOverviewPanel({
   onFilter,
   exportConfig,
 }: ImpressoraOverviewPanelProps) {
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
-  const locations = buildLocationScopes(items)
-  const scopedItems = filterByLocation(items, selectedLocationId)
+  const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([])
+  const locations = buildLocationScopes(facetSource(facetItems, items, activeFilters, () => true))
+  const scopedItems = filterByLocation(items, selectedLocationIds)
   // Pontos de atenção não mudam de número/% quando um deles é clicado.
-  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationId)
+  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationIds)
   const active = scopedItems.filter(item => item.status !== false).length
   const inactive = scopedItems.filter(item => item.status === false).length
   const stale = attentionBase.filter(item => {
@@ -1060,7 +1077,7 @@ export function ImpressoraOverviewPanel({
     const hasMissingData = [item.nome_host, item.fabricante, item.modelo, item.numero_serie, item.endereco_ip].some(missing)
     return item.status === false || days === null || days > 90 || hasMissingData
   }).length
-  const sectorBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['printer-sector']), selectedLocationId)
+  const sectorBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['printer-sector']), selectedLocationIds)
   const sectors = groupByLabel(
     sectorBase,
     item => item.setor_id && item.setor_nome ? item.setor_nome : 'Sem setor registrado',
@@ -1070,10 +1087,20 @@ export function ImpressoraOverviewPanel({
   const noIp = attentionBase.filter(item => missing(item.endereco_ip)).length
   const noSector = attentionBase.filter(item => !item.setor_id || !item.setor_nome).length
   const noIdentity = attentionBase.filter(item => missing(item.nome_host) || missing(item.numero_serie)).length
-  const displayedTotal = selectedLocationId ? scopedItems.length : total || scopedItems.length
+  const displayedTotal = selectedLocationIds.length > 0 ? scopedItems.length : total || scopedItems.length
   function applyLocationScope(location: { id: string; label: string } | null) {
-    setSelectedLocationId(location?.id ?? null)
-    onFilter?.({ kind: 'location', value: location?.id, label: location ? `Unidade: ${location.label}` : 'Todas as unidades' })
+    const next = !location
+      ? []
+      : selectedLocationIds.includes(location.id)
+        ? selectedLocationIds.filter(id => id !== location.id)
+        : [...selectedLocationIds, location.id]
+    setSelectedLocationIds(next)
+    const nomes = next.map(id => locations.find(l => l.id === id)?.label ?? 'Sem localidade')
+    onFilter?.({
+      kind: 'location',
+      value: next.length ? next.join(',') : undefined,
+      label: next.length ? `Unidade: ${nomes.join(' + ')}` : 'Todas as unidades',
+    })
   }
 
   return (
@@ -1084,7 +1111,7 @@ export function ImpressoraOverviewPanel({
       beforeContent={
         <LocationScopeAccordion
           locations={locations}
-          selectedLocationId={selectedLocationId}
+          selectedLocationIds={selectedLocationIds}
           onSelect={applyLocationScope}
         />
       }
@@ -1132,19 +1159,19 @@ export function ImpressoraOverviewPanel({
 }
 
 export function RackOverviewPanel({ total, items, facetItems, activeFilters = [], isLoading = false, onFilter, exportConfig }: RackOverviewPanelProps) {
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
-  const locationScopes = buildLocationScopes(items)
-  const scopedItems = filterByLocation(items, selectedLocationId)
-  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationId)
+  const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([])
+  const locationScopes = buildLocationScopes(facetSource(facetItems, items, activeFilters, () => true))
+  const scopedItems = filterByLocation(items, selectedLocationIds)
+  const attentionBase = filterByLocation(facetSource(facetItems, items, activeFilters, isAttentionFilterKind), selectedLocationIds)
   const totalPorts = scopedItems.reduce((sum, item) => sum + (item.quantidade_portas ?? 0), 0)
   const usedPorts = scopedItems.reduce((sum, item) => sum + (item.portas_em_uso ?? 0), 0)
-  const displayedTotal = selectedLocationId ? scopedItems.length : total || scopedItems.length
+  const displayedTotal = selectedLocationIds.length > 0 ? scopedItems.length : total || scopedItems.length
   const occupancy = pct(usedPorts, totalPorts)
   const critical = attentionBase.filter(item => {
     if (!item.quantidade_portas || item.portas_em_uso === null || item.portas_em_uso === undefined) return true
     return pct(item.portas_em_uso, item.quantidade_portas) >= 85
   })
-  const locationBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['rack-location']), selectedLocationId)
+  const locationBase = filterByLocation(facetSource(facetItems, items, activeFilters, ['rack-location']), selectedLocationIds)
   const locations = groupByLabel(locationBase, item => item.localizacao || 'Sem localizacao', locationBase.length)
   const missingPorts = attentionBase.filter(item => !item.quantidade_portas).length
   const missingUsedPorts = attentionBase.filter(item => item.portas_em_uso === null || item.portas_em_uso === undefined).length
@@ -1164,8 +1191,18 @@ export function RackOverviewPanel({ total, items, facetItems, activeFilters = []
     .sort((a, b) => Number.parseInt(b.value) - Number.parseInt(a.value))
     .slice(0, 6)
   function applyLocationScope(location: { id: string; label: string } | null) {
-    setSelectedLocationId(location?.id ?? null)
-    onFilter?.({ kind: 'location', value: location?.id, label: location ? `Unidade: ${location.label}` : 'Todas as unidades' })
+    const next = !location
+      ? []
+      : selectedLocationIds.includes(location.id)
+        ? selectedLocationIds.filter(id => id !== location.id)
+        : [...selectedLocationIds, location.id]
+    setSelectedLocationIds(next)
+    const nomes = next.map(id => locationScopes.find(l => l.id === id)?.label ?? 'Sem localidade')
+    onFilter?.({
+      kind: 'location',
+      value: next.length ? next.join(',') : undefined,
+      label: next.length ? `Unidade: ${nomes.join(' + ')}` : 'Todas as unidades',
+    })
   }
 
   return (
@@ -1176,7 +1213,7 @@ export function RackOverviewPanel({ total, items, facetItems, activeFilters = []
       beforeContent={
         <LocationScopeAccordion
           locations={locationScopes}
-          selectedLocationId={selectedLocationId}
+          selectedLocationIds={selectedLocationIds}
           onSelect={applyLocationScope}
         />
       }
@@ -1227,16 +1264,16 @@ export function ColaboradorOverviewPanel({
   onFilter,
   exportConfig,
 }: ColaboradorOverviewPanelProps) {
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null)
-  const locations = buildLocationScopes(items)
-  const scopedItems = filterByLocation(items, selectedLocationId)
-  const scopedMetricItems = filterByLocation(metricItems, selectedLocationId)
+  const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([])
+  const locations = buildLocationScopes(facetSource(facetItems, items, activeFilters, () => true))
+  const scopedItems = filterByLocation(items, selectedLocationIds)
+  const scopedMetricItems = filterByLocation(metricItems, selectedLocationIds)
   const activeItems = scopedItems.filter(item => item.status === 'Ativo')
   const metricActiveItems = scopedMetricItems.filter(item => item.status === 'Ativo')
   const active = metricActiveItems.length
   // Colaborador inativo nao entra na composicao por setor: o setor dele e
   // limpo na inativacao, e conta-lo aqui inflaria setores que ja nao tem gente.
-  const sectorActiveItems = filterByLocation(facetSource(facetItems, items, activeFilters, ['collaborator-sector']), selectedLocationId)
+  const sectorActiveItems = filterByLocation(facetSource(facetItems, items, activeFilters, ['collaborator-sector']), selectedLocationIds)
     .filter(item => item.status === 'Ativo')
   const sectors = groupByLabel(sectorActiveItems, item => item.setor_nome ?? 'Sem setor', sectorActiveItems.length)
   const metricSectors = groupByLabel(metricActiveItems, item => item.setor_nome ?? 'Sem setor', metricActiveItems.length)
@@ -1250,10 +1287,20 @@ export function ColaboradorOverviewPanel({
     !item.alocacoes_aparelhos_ativas &&
     !item.alocacoes_ramais_ativas
   ).length
-  const displayedMetricTotal = selectedLocationId ? scopedMetricItems.length : metricTotal || scopedMetricItems.length
+  const displayedMetricTotal = selectedLocationIds.length > 0 ? scopedMetricItems.length : metricTotal || scopedMetricItems.length
   function applyLocationScope(location: { id: string; label: string } | null) {
-    setSelectedLocationId(location?.id ?? null)
-    onFilter?.({ kind: 'location', value: location?.id, label: location ? `Unidade: ${location.label}` : 'Todas as unidades' })
+    const next = !location
+      ? []
+      : selectedLocationIds.includes(location.id)
+        ? selectedLocationIds.filter(id => id !== location.id)
+        : [...selectedLocationIds, location.id]
+    setSelectedLocationIds(next)
+    const nomes = next.map(id => locations.find(l => l.id === id)?.label ?? 'Sem localidade')
+    onFilter?.({
+      kind: 'location',
+      value: next.length ? next.join(',') : undefined,
+      label: next.length ? `Unidade: ${nomes.join(' + ')}` : 'Todas as unidades',
+    })
   }
 
   return (
@@ -1264,7 +1311,7 @@ export function ColaboradorOverviewPanel({
       beforeContent={
         <LocationScopeAccordion
           locations={locations}
-          selectedLocationId={selectedLocationId}
+          selectedLocationIds={selectedLocationIds}
           onSelect={applyLocationScope}
         />
       }

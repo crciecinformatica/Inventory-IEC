@@ -1,4 +1,5 @@
 'use client'
+import { localidadeCombina } from '@/lib/localidade-filtro'
 import { usePermission } from '@/hooks/use-permission'
 
 import { useState, useEffect, useMemo } from 'react'
@@ -179,7 +180,7 @@ export default function ColaboradoresPage() {
       },
       location: {
         label: filter.label ?? 'Unidade selecionada',
-        predicate: (item) => filter.value === '__sem_localidade__' ? !item.localidade_id : item.localidade_id === filter.value,
+        predicate: (item) => localidadeCombina(item.localidade_id, filter.value),
       },
       'collaborator-without-any': {
         label: 'Colaboradores sem alocacao',
